@@ -44,7 +44,13 @@ impl Plugin for FramePlugin {
         )
         .configure_sets(
             Update,
-            (Frame::Flow, Frame::Reset, Frame::Layout, Frame::Act, Frame::Interact)
+            (
+                Frame::Flow,
+                Frame::Reset,
+                Frame::Layout,
+                Frame::Act,
+                Frame::Interact,
+            )
                 .run_if(in_state(game_state::GameState::Playing)),
         )
         .configure_sets(Update, Frame::Act.run_if(game_state::can_act))
