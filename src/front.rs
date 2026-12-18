@@ -4,7 +4,12 @@ use crate::{
     encounter::Encounter, expedition::WorldState, hud::HudStatus, immersion::Immersion, Run,
     Wanderer,
 };
-use bevy::prelude::*;
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    ui::Pressed,
+    ui_widgets::{observe, Activate, Button},
+};
 use echo_rebirth::{
     narrative::Story,
     profile::{Lesson, Profile},
@@ -145,15 +150,19 @@ pub(crate) fn apply_initial(front: Res<Front>, mut i: ResMut<Immersion>) {
     i.sfx = front.profile.effects;
     i.reduced = front.profile.reduced;
 }
+#[derive(Resource, Default)]
+pub(crate) struct MenuActivation(Option<Choice>);
+
 pub(crate) fn input(
     keys: Res<Controls>,
     mut front: ResMut<Front>,
     mut i: ResMut<Immersion>,
     world: Res<WorldState>,
     status: Res<HudStatus>,
-    buttons: Query<(&Choice, &Interaction), Changed<Interaction>>,
+    mut activation: ResMut<MenuActivation>,
 ) {
     front.block = false;
+    let click = activation.0.take();
     if !front.menu {
         if i.story.playing()
             && !world.map_open
@@ -165,13 +174,6 @@ pub(crate) fn input(
         }
         return;
     }
-    let click = buttons.iter().find_map(|(choice, interaction)| {
-        if *interaction == Interaction::Pressed {
-            Some(*choice)
-        } else {
-            None
-        }
-    });
     let choice = click.or_else(|| {
         if keys.just_pressed(Input::New) {
             Some(Choice::New)
@@ -335,8 +337,14 @@ pub(crate) fn build(c: &mut Commands) {
                 p.spawn((
                     choice,
                     Button,
+                    Hovered::default(),
+                    observe(
+                        move |_: On<Activate>, mut pending: ResMut<MenuActivation>| {
+                            pending.0 = Some(choice);
+                        },
+                    ),
                     Node {
-                        min_height: Val::Px(40.),
+                        min_height: Val::Px(44.),
                         padding: UiRect::axes(Val::Px(14.), Val::Px(8.)),
                         align_items: AlignItems::Center,
                         ..default()
@@ -394,7 +402,7 @@ pub(crate) fn ui(
     mut panels: Query<&mut Visibility, (With<Menu>, Without<Hint>)>,
     mut hints: Query<&mut Visibility, (With<Hint>, Without<Menu>)>,
     mut labels: Query<(&mut Text, Option<&Choice>, Option<&MenuLine>, Option<&Hint>)>,
-    mut buttons: Query<(&Choice, &Interaction, &mut BackgroundColor), With<Button>>,
+    mut buttons: Query<(&Choice, &Hovered, Has<Pressed>, &mut BackgroundColor), With<Button>>,
 ) {
     for mut v in &mut panels {
         *v = if front.menu {
@@ -467,14 +475,18 @@ pub(crate) fn ui(
             t.0 = s;
         }
     }
-    for (c, interaction, mut bg) in &mut buttons {
-        bg.0 = if *c == Choice::Continue && !front.in_run && front.profile.checkpoint.is_none() {
+    for (c, hovered, pressed, mut bg) in &mut buttons {
+        let next = if *c == Choice::Continue && !front.in_run && front.profile.checkpoint.is_none()
+        {
             Color::srgb(0.07, 0.09, 0.11)
-        } else if *interaction == Interaction::Hovered || *interaction == Interaction::Pressed {
+        } else if hovered.get() || pressed {
             Color::srgb(0.24, 0.27, 0.28)
         } else {
             Color::srgb(0.11, 0.15, 0.18)
         };
+        if bg.0 != next {
+            bg.0 = next;
+        }
     }
 }
 pub(crate) fn lesson(
