@@ -76,7 +76,9 @@ pub(crate) fn resolve_outcome(world: &mut World) {
         None
     };
     if let Some(destination) = destination {
-        world.resource_mut::<NextState<GameState>>().set(destination);
+        world
+            .resource_mut::<NextState<GameState>>()
+            .set(destination);
         world.run_schedule(StateTransition);
     }
 }
@@ -198,10 +200,7 @@ mod tests {
         assert_eq!(state(&app), GameState::Playing);
         assert_eq!(app.world().resource::<WorldState>().route.current, 1);
         assert!(app.world().resource::<Run>().0.health > 0.);
-        app.world_mut()
-            .resource_mut::<WorldState>()
-            .route
-            .completed = [true; 3];
+        app.world_mut().resource_mut::<WorldState>().route.completed = [true; 3];
         press(&mut app, &[]);
         assert_eq!(state(&app), GameState::Victory);
         press(&mut app, &[Command::Retry]);

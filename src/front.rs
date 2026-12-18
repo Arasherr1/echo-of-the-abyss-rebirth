@@ -386,10 +386,7 @@ pub(crate) fn ui(
     }
     let hint = front.lesson.hint();
     for mut v in &mut hints {
-        *v = if *screen.get() == GameState::Playing
-            && world.route.current == 0
-            && hint.is_some()
-        {
+        *v = if *screen.get() == GameState::Playing && world.route.current == 0 && hint.is_some() {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -488,10 +485,7 @@ pub(crate) fn training(
         )
     });
     *prior = Some((p, run.0.realm));
-    if *screen.get() != GameState::Playing
-        || world.route.current != 0
-        || front.request.is_some()
-    {
+    if *screen.get() != GameState::Playing || world.route.current != 0 || front.request.is_some() {
         return;
     }
     lesson(
