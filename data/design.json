@@ -1,0 +1,245 @@
+{
+  "regions": [
+    {
+      "name": "Mossbound Court",
+      "lore": "Roots remember the names that stone forgot.",
+      "walls": [
+        {
+          "x": -3.0,
+          "z": 0.0,
+          "width": 0.5,
+          "depth": 4.0
+        },
+        {
+          "x": 3.0,
+          "z": 0.0,
+          "width": 0.5,
+          "depth": 4.0
+        }
+      ],
+      "seals": [
+        [
+          -6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0
+        ]
+      ],
+      "secret": [
+        -3.0,
+        0.0
+      ],
+      "shrine": [
+        0.0,
+        5.4
+      ],
+      "first": null,
+      "foes": [
+        {
+          "realm": "Living",
+          "kind": "Sentinel",
+          "position": [
+            -5.0,
+            1.0
+          ]
+        },
+        {
+          "realm": "Living",
+          "kind": "Wraith",
+          "position": [
+            5.0,
+            -1.0
+          ]
+        },
+        {
+          "realm": "Hollow",
+          "kind": "Wraith",
+          "position": [
+            5.0,
+            2.5
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Drowned Cloister",
+      "lore": "The tide left a chapel beneath the silence.",
+      "walls": [
+        {
+          "x": 0.0,
+          "z": 0.0,
+          "width": 5.0,
+          "depth": 0.55
+        },
+        {
+          "x": 2.8,
+          "z": -2.5,
+          "width": 0.5,
+          "depth": 3.5
+        }
+      ],
+      "seals": [
+        [
+          -5.0,
+          -3.5
+        ],
+        [
+          5.6,
+          -3.5
+        ]
+      ],
+      "secret": [
+        0.0,
+        0.0
+      ],
+      "shrine": [
+        -1.8,
+        5.4
+      ],
+      "first": "Hollow",
+      "foes": [
+        {
+          "realm": "Living",
+          "kind": "Sentinel",
+          "position": [
+            -5.0,
+            1.0
+          ]
+        },
+        {
+          "realm": "Living",
+          "kind": "Wraith",
+          "position": [
+            5.0,
+            1.0
+          ]
+        },
+        {
+          "realm": "Hollow",
+          "kind": "Wraith",
+          "position": [
+            -5.0,
+            -2.0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Veil Observatory",
+      "lore": "The stars are holes in a world that once was whole.",
+      "walls": [
+        {
+          "x": -3.8,
+          "z": -1.5,
+          "width": 0.55,
+          "depth": 4.5
+        },
+        {
+          "x": 2.5,
+          "z": 1.0,
+          "width": 4.5,
+          "depth": 0.55
+        }
+      ],
+      "seals": [
+        [
+          5.6,
+          -3.5
+        ],
+        [
+          -6.0,
+          -3.5
+        ]
+      ],
+      "secret": [
+        -3.8,
+        -1.5
+      ],
+      "shrine": [
+        1.8,
+        5.4
+      ],
+      "first": "Living",
+      "foes": [
+        {
+          "realm": "Living",
+          "kind": "HollowKing",
+          "position": [
+            -5.0,
+            2.0
+          ]
+        },
+        {
+          "realm": "Living",
+          "kind": "Wraith",
+          "position": [
+            5.0,
+            -1.0
+          ]
+        },
+        {
+          "realm": "Hollow",
+          "kind": "Wraith",
+          "position": [
+            5.0,
+            -2.8
+          ]
+        }
+      ]
+    }
+  ],
+  "enemies": {
+    "Sentinel": {
+      "hp": 85,
+      "speed": 1.65,
+      "reach": 1.45,
+      "damage": 18,
+      "tell": 0.78,
+      "recover": 0.9
+    },
+    "Wraith": {
+      "hp": 52,
+      "speed": 2.55,
+      "reach": 1.45,
+      "damage": 11,
+      "tell": 0.52,
+      "recover": 0.9
+    },
+    "HollowKing": {
+      "hp": 220,
+      "speed": 1.5,
+      "reach": 1.75,
+      "damage": 15,
+      "tell": 1.05,
+      "recover": 1.35
+    }
+  },
+  "king_stage_delta": {
+    "speed": 0.35,
+    "reach": 0.15,
+    "damage": 4,
+    "tell": -0.15,
+    "recover": -0.15
+  },
+  "balance": {
+    "buffer": 0.18,
+    "regen": 22,
+    "light_cost": 8,
+    "heavy_cost": 22,
+    "dash_cost": 20,
+    "parry_cost": 12,
+    "light_damage": 20,
+    "finisher_damage": 32,
+    "heavy_damage": 42,
+    "light_reach": 1.55,
+    "heavy_reach": 1.95,
+    "light_windup": 0.1,
+    "light_active": 0.07,
+    "light_recovery": 0.12,
+    "heavy_windup": 0.26,
+    "heavy_active": 0.1,
+    "heavy_recovery": 0.34
+  }
+}

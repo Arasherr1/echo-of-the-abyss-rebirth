@@ -56,7 +56,11 @@ pub fn connects(
 ) -> bool {
     let d = distance(from, to);
     let dot = (to.0 - from.0) * facing.0 + (to.1 - from.1) * facing.1;
-    let reach = if heavy { 1.95 } else { 1.55 };
+    let reach = if heavy {
+        crate::tables::HEAVY_REACH
+    } else {
+        crate::tables::LIGHT_REACH
+    };
     d <= reach && (d < 0.25 || dot > 0.15 * d) && region.clear_between(realm, from, to)
 }
 
