@@ -2,13 +2,78 @@
 use crate::config::MAX_STAMINA;
 use crate::simulation::Realm;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+const BUFFER_SECONDS: f32 = 0.18;
+const TIME_EPSILON: f32 = 0.000_001;
+
+fn decay(timer: f32, dt: f32) -> f32 {
+    let left = timer - dt;
+    if left <= TIME_EPSILON {
+        0.
+    } else {
+        left
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Light,
     Heavy,
     Dash,
     Parry,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AttackTiming {
+    pub windup: f32,
+    pub active: f32,
+    pub recovery: f32,
+}
+impl AttackTiming {
+    pub const LIGHT: Self = Self {
+        windup: 0.10,
+        active: 0.07,
+        recovery: 0.12,
+    };
+    pub const HEAVY: Self = Self {
+        windup: 0.26,
+        active: 0.10,
+        recovery: 0.34,
+    };
+
+    pub fn total(self) -> f32 {
+        self.windup + self.active + self.recovery
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttackPhase {
+    Idle,
+    Windup,
+    Active,
+    Recovery,
+}
+
+/// One impact event at the opening of the active window, not one per tick.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Strike {
+    pub damage: f32,
+    pub heavy: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Attack {
+    timing: AttackTiming,
+    strike: Strike,
+    elapsed: f32,
+    fired: bool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct BufferedAction {
+    action: Action,
+    remaining: f32,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Impact {
     Dodged,
@@ -25,6 +90,8 @@ pub struct Fighter {
     pub effect: f32,
     pub invulnerable: f32,
     combo_left: f32,
+    attack: Option<Attack>,
+    buffer: Option<BufferedAction>,
 }
 impl Default for Fighter {
     fn default() -> Self {
@@ -37,12 +104,51 @@ impl Default for Fighter {
             effect: 0.,
             invulnerable: 0.,
             combo_left: 0.,
+            attack: None,
+            buffer: None,
         }
     }
 }
 impl Fighter {
-    pub fn tick(&mut self, dt: f32) {
-        let dt = dt.max(0.);
+    pub fn attack_phase(&self) -> AttackPhase {
+        match self.attack {
+            Some(a) if !a.fired => AttackPhase::Windup,
+            Some(a) if a.elapsed + TIME_EPSILON < a.timing.windup + a.timing.active => {
+                AttackPhase::Active
+            }
+            Some(_) => AttackPhase::Recovery,
+            None => AttackPhase::Idle,
+        }
+    }
+
+    pub fn buffered_action(&self) -> Option<Action> {
+        self.buffer.map(|b| b.action)
+    }
+
+    pub fn clear_buffer(&mut self) {
+        self.buffer = None;
+    }
+
+    /// A successful realm shift cancels this swing without refunding stamina
+    /// or bypassing the remaining action lock.
+    pub fn cancel_attack(&mut self) {
+        self.attack = None;
+        self.effect = 0.;
+    }
+
+    /// Advance simulated time, then poll resolve_input once per gameplay step.
+    pub fn tick(&mut self, dt: f32) -> Option<Strike> {
+        let dt = if dt.is_finite() { dt.max(0.) } else { 0. };
+        let unlock_in = self.recovery.max(self.dash);
+        if let Some(b) = &mut self.buffer {
+            // A command valid at the unlock instant survives even if a bounded
+            // step crosses both the unlock and its deadline before we poll.
+            if b.remaining + TIME_EPSILON < unlock_in.min(dt) || b.remaining == 0. {
+                self.buffer = None;
+            } else {
+                b.remaining = decay(b.remaining, dt);
+            }
+        }
         self.stamina = (self.stamina + 22. * dt).min(MAX_STAMINA);
         for timer in [
             &mut self.dash,
@@ -52,24 +158,52 @@ impl Fighter {
             &mut self.invulnerable,
             &mut self.combo_left,
         ] {
-            *timer = (*timer - dt).max(0.);
+            *timer = decay(*timer, dt);
         }
         if self.combo_left == 0. {
             self.combo = 0;
         }
+
+        let mut strike = None;
+        if let Some(a) = &mut self.attack {
+            a.elapsed = (a.elapsed + dt).min(a.timing.total());
+            if !a.fired && a.elapsed + TIME_EPSILON >= a.timing.windup {
+                a.fired = true;
+                self.effect = if a.strike.heavy { 0.25 } else { 0.17 };
+                strike = Some(a.strike);
+            }
+        }
+        if self.recovery == 0. {
+            self.attack = None;
+        }
+        strike
     }
-    pub fn begin(&mut self, action: Action) -> Option<f32> {
+
+    /// Keep only the latest command while locked. Charge stamina at execution,
+    /// not on enqueue. An unaffordable action at unlock is discarded.
+    pub fn resolve_input(&mut self, fresh: Option<Action>) -> Option<Action> {
+        if let Some(action) = fresh {
+            self.buffer = Some(BufferedAction {
+                action,
+                remaining: BUFFER_SECONDS,
+            });
+        }
         if self.recovery > 0. || self.dash > 0. {
             return None;
         }
+        let action = self.buffer.take()?.action;
+        self.start(action).then_some(action)
+    }
+
+    fn start(&mut self, action: Action) -> bool {
         let (cost, recovery) = match action {
-            Action::Light => (8., 0.29),
-            Action::Heavy => (22., 0.7),
+            Action::Light => (8., AttackTiming::LIGHT.total()),
+            Action::Heavy => (22., AttackTiming::HEAVY.total()),
             Action::Dash => (20., 0.38),
             Action::Parry => (12., 0.52),
         };
         if self.stamina < cost {
-            return None;
+            return false;
         }
         self.stamina -= cost;
         self.recovery = recovery;
@@ -77,24 +211,37 @@ impl Fighter {
             Action::Light => {
                 self.combo = self.combo % 3 + 1;
                 self.combo_left = 0.85;
-                self.effect = 0.17;
-                Some(if self.combo == 3 { 32. } else { 20. })
+                self.attack = Some(Attack {
+                    timing: AttackTiming::LIGHT,
+                    strike: Strike {
+                        damage: if self.combo == 3 { 32. } else { 20. },
+                        heavy: false,
+                    },
+                    elapsed: 0.,
+                    fired: false,
+                });
             }
             Action::Heavy => {
                 self.combo = 0;
-                self.effect = 0.25;
-                Some(42.)
+                self.attack = Some(Attack {
+                    timing: AttackTiming::HEAVY,
+                    strike: Strike {
+                        damage: 42.,
+                        heavy: true,
+                    },
+                    elapsed: 0.,
+                    fired: false,
+                });
             }
             Action::Dash => {
                 self.dash = 0.18;
                 self.invulnerable = 0.22;
-                Some(0.)
             }
             Action::Parry => {
                 self.parry = 0.19;
-                Some(0.)
             }
         }
+        true
     }
     pub fn receive(&mut self, health: &mut f32, damage: f32) -> Impact {
         if self.invulnerable > 0. {
@@ -273,32 +420,135 @@ mod tests {
     #[test]
     fn third_combo_is_stronger() {
         let mut f = Fighter::default();
-        assert_eq!(f.begin(Action::Light), Some(20.));
-        f.tick(0.3);
-        assert_eq!(f.begin(Action::Light), Some(20.));
-        f.tick(0.3);
-        assert_eq!(f.begin(Action::Light), Some(32.));
+        for damage in [20., 20., 32.] {
+            assert_eq!(f.resolve_input(Some(Action::Light)), Some(Action::Light));
+            assert_eq!(f.tick(0.1), Some(Strike { damage, heavy: false }));
+            assert_eq!(f.tick(0.2), None);
+        }
         f.tick(1.);
         assert_eq!(f.combo, 0);
     }
+
+    #[test]
+    fn light_and_heavy_have_explicit_windows_and_one_impact() {
+        for (action, timing, damage) in [
+            (Action::Light, AttackTiming::LIGHT, 20.),
+            (Action::Heavy, AttackTiming::HEAVY, 42.),
+        ] {
+            let mut f = Fighter::default();
+            assert_eq!(f.resolve_input(Some(action)), Some(action));
+            assert_eq!(f.effect, 0.);
+            assert_eq!(f.attack_phase(), AttackPhase::Windup);
+            assert_eq!(f.tick(timing.windup - 0.01), None);
+            assert_eq!(f.tick(0.01).unwrap().damage, damage);
+            assert_eq!(f.attack_phase(), AttackPhase::Active);
+            assert_eq!(f.tick(timing.active), None);
+            assert_eq!(f.attack_phase(), AttackPhase::Recovery);
+            assert_eq!(f.tick(timing.recovery), None);
+            assert_eq!(f.attack_phase(), AttackPhase::Idle);
+        }
+    }
+
+    #[test]
+    fn large_step_crosses_impact_once_even_if_attack_finishes() {
+        let mut f = Fighter::default();
+        f.resolve_input(Some(Action::Heavy));
+        assert_eq!(
+            f.tick(1.),
+            Some(Strike {
+                damage: 42.,
+                heavy: true,
+            })
+        );
+        assert_eq!(f.attack_phase(), AttackPhase::Idle);
+        assert_eq!(f.tick(1.), None);
+    }
+
+    #[test]
+    fn latest_buffered_action_executes_once_at_unlock() {
+        let mut f = Fighter::default();
+        f.resolve_input(Some(Action::Light));
+        f.tick(0.15);
+        let stamina = f.stamina;
+        assert_eq!(f.resolve_input(Some(Action::Heavy)), None);
+        assert_eq!(f.resolve_input(Some(Action::Dash)), None);
+        assert_eq!(f.buffered_action(), Some(Action::Dash));
+        assert_eq!(f.stamina, stamina);
+        f.tick(0.19);
+        assert_eq!(f.resolve_input(None), Some(Action::Dash));
+        assert_eq!(f.buffered_action(), None);
+        assert_eq!(f.resolve_input(None), None);
+        assert!(f.dash > 0.);
+        f.tick(0.5);
+        assert_eq!(f.resolve_input(None), None);
+    }
+
+    #[test]
+    fn expired_or_unaffordable_buffer_is_discarded() {
+        let mut f = Fighter::default();
+        f.resolve_input(Some(Action::Heavy));
+        f.resolve_input(Some(Action::Light));
+        f.tick(0.2);
+        assert_eq!(f.buffered_action(), None);
+        f.tick(0.5);
+        assert_eq!(f.resolve_input(None), None);
+
+        f.resolve_input(Some(Action::Light));
+        f.tick(0.15);
+        f.resolve_input(Some(Action::Heavy));
+        f.stamina = 0.;
+        f.tick(0.14);
+        assert_eq!(f.resolve_input(None), None);
+        assert_eq!(f.buffered_action(), None);
+        assert_eq!(f.attack_phase(), AttackPhase::Idle);
+    }
+
+    #[test]
+    fn fresh_edge_wins_and_clear_prevents_replay() {
+        let mut f = Fighter::default();
+        f.resolve_input(Some(Action::Light));
+        f.tick(0.15);
+        f.resolve_input(Some(Action::Heavy));
+        f.tick(0.14);
+        assert_eq!(f.resolve_input(Some(Action::Parry)), Some(Action::Parry));
+        f.tick(0.4);
+        f.resolve_input(Some(Action::Dash));
+        f.clear_buffer();
+        f.tick(0.12);
+        assert_eq!(f.resolve_input(None), None);
+        assert_eq!(f.dash, 0.);
+    }
+
+    #[test]
+    fn canceled_windup_never_strikes_or_bypasses_recovery() {
+        let mut f = Fighter::default();
+        f.resolve_input(Some(Action::Heavy));
+        f.tick(0.1);
+        f.cancel_attack();
+        assert_eq!(f.attack_phase(), AttackPhase::Idle);
+        assert!(f.recovery > 0.);
+        assert_eq!(f.tick(0.6), None);
+    }
+
     #[test]
     fn cooldown_and_stamina_gate_actions() {
         let mut f = Fighter::default();
-        assert!(f.begin(Action::Heavy).is_some());
-        assert!(f.begin(Action::Light).is_none());
+        assert_eq!(f.resolve_input(Some(Action::Heavy)), Some(Action::Heavy));
+        assert_eq!(f.resolve_input(Some(Action::Light)), None);
         f.tick(1.);
         f.stamina = 1.;
-        assert!(f.begin(Action::Dash).is_none());
+        assert_eq!(f.resolve_input(Some(Action::Dash)), None);
         assert_eq!(f.stamina, 1.);
     }
+
     #[test]
     fn dodge_and_parry_prevent_damage() {
         let mut f = Fighter::default();
         let mut hp = 100.;
-        f.begin(Action::Dash);
+        f.resolve_input(Some(Action::Dash));
         assert_eq!(f.receive(&mut hp, 15.), Impact::Dodged);
         f.tick(0.5);
-        f.begin(Action::Parry);
+        f.resolve_input(Some(Action::Parry));
         assert_eq!(f.receive(&mut hp, 15.), Impact::Parried);
         assert_eq!(hp, 100.);
         assert_eq!(f.receive(&mut hp, 15.), Impact::Hurt);

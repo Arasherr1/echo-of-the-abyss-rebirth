@@ -117,6 +117,7 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<encounter::Encounter>()
             .add_systems(Startup, crate::setup_combat)
+            .add_systems(OnExit(GameState::Playing), encounter::clear_buffer)
             .add_systems(GameplayStep, encounter::reset.in_set(Step::Reset))
             .add_systems(
                 GameplayStep,
@@ -274,6 +275,142 @@ mod tests {
         advance(&mut app, 120);
         let x = app.world().get::<Transform>(hero).unwrap().translation.x;
         assert!((x - 1.44).abs() < 1e-5);
+    }
+
+    fn combat_app() -> App {
+        let mut app = app();
+        app.init_resource::<encounter::Encounter>()
+            .init_resource::<hud::HudStatus>()
+            .add_systems(OnExit(GameState::Playing), encounter::clear_buffer)
+            .add_systems(
+                GameplayStep,
+                (crate::movement, crate::shift, encounter::update)
+                    .chain()
+                    .in_set(Step::Act),
+            );
+        app.world_mut()
+            .spawn((crate::Wanderer, Transform::default()));
+        app.world_mut().spawn((
+            encounter::Enemy(1),
+            Transform::from_xyz(0., 0., 1.),
+        ));
+        app
+    }
+
+    fn combat_frame(app: &mut App, millis: u64, edges: &[Command], movement: Vec2) {
+        {
+            let mut input = app.world_mut().resource_mut::<Controls>();
+            input.clear();
+            input.movement = movement;
+            for edge in edges {
+                input.edge(*edge);
+            }
+        }
+        advance(app, millis);
+    }
+
+    fn foe_hp(app: &App) -> f32 {
+        app.world().resource::<encounter::Encounter>().foes[1].hp
+    }
+
+    #[test]
+    fn attack_hits_once_after_windup_and_buffered_heavy_chains() {
+        use echo_rebirth::combat::{Action, AttackPhase};
+
+        let mut app = combat_app();
+        combat_frame(&mut app, 0, &[Command::Light], Vec2::ZERO);
+        assert_eq!(foe_hp(&app), 52.);
+        combat_frame(&mut app, 90, &[], Vec2::new(0., -0.5));
+        assert_eq!(foe_hp(&app), 52.);
+        combat_frame(&mut app, 10, &[], Vec2::ZERO);
+        // Turning/moving during windup must not retarget the committed strike.
+        assert_eq!(foe_hp(&app), 32.);
+        combat_frame(&mut app, 120, &[], Vec2::ZERO);
+        assert_eq!(foe_hp(&app), 32.);
+
+        combat_frame(&mut app, 0, &[Command::Heavy], Vec2::ZERO);
+        assert_eq!(
+            app.world()
+                .resource::<encounter::Encounter>()
+                .fighter
+                .buffered_action(),
+            Some(Action::Heavy)
+        );
+        combat_frame(&mut app, 70, &[], Vec2::ZERO);
+        let fighter = &app.world().resource::<encounter::Encounter>().fighter;
+        assert_eq!(fighter.attack_phase(), AttackPhase::Windup);
+        assert_eq!(fighter.buffered_action(), None);
+        assert_eq!(foe_hp(&app), 32.);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        assert_eq!(foe_hp(&app), 32.);
+        combat_frame(&mut app, 60, &[], Vec2::ZERO);
+        assert_eq!(foe_hp(&app), 0.);
+    }
+
+    #[test]
+    fn simultaneous_edges_have_one_priority_and_pause_discards_buffer() {
+        use echo_rebirth::combat::{Action, AttackPhase};
+
+        let mut app = combat_app();
+        combat_frame(
+            &mut app,
+            0,
+            &[Command::Light, Command::Parry, Command::Dash, Command::Heavy],
+            Vec2::ZERO,
+        );
+        let fighter = &app.world().resource::<encounter::Encounter>().fighter;
+        assert!(fighter.dash > 0.);
+        assert_eq!(fighter.attack_phase(), AttackPhase::Idle);
+        assert_eq!(fighter.buffered_action(), None);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        combat_frame(&mut app, 50, &[Command::Light], Vec2::ZERO);
+        assert_eq!(
+            app.world()
+                .resource::<encounter::Encounter>()
+                .fighter
+                .buffered_action(),
+            Some(Action::Light)
+        );
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Paused);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        assert_eq!(
+            app.world()
+                .resource::<encounter::Encounter>()
+                .fighter
+                .buffered_action(),
+            None
+        );
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Playing);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        assert_eq!(
+            app.world()
+                .resource::<encounter::Encounter>()
+                .fighter
+                .attack_phase(),
+            AttackPhase::Idle
+        );
+    }
+
+    #[test]
+    fn realm_shift_cancels_windup_and_pending_command() {
+        use echo_rebirth::{combat::AttackPhase, simulation::Realm};
+
+        let mut app = combat_app();
+        combat_frame(&mut app, 0, &[Command::Heavy], Vec2::ZERO);
+        combat_frame(&mut app, 50, &[Command::Light], Vec2::ZERO);
+        combat_frame(&mut app, 0, &[Command::ShiftRealm], Vec2::ZERO);
+        assert_eq!(app.world().resource::<crate::Run>().0.realm, Realm::Hollow);
+        let fighter = &app.world().resource::<encounter::Encounter>().fighter;
+        assert_eq!(fighter.attack_phase(), AttackPhase::Idle);
+        assert_eq!(fighter.buffered_action(), None);
+        assert!(fighter.recovery > 0.);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        combat_frame(&mut app, 200, &[], Vec2::ZERO);
+        assert_eq!(foe_hp(&app), 52.);
     }
 
     #[test]

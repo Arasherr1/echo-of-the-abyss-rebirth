@@ -3,6 +3,7 @@ use crate::controls::{Command as Input, Controls};
 use crate::{encounter::Encounter, expedition::WorldState, game_state::GameState, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
+    combat::AttackPhase,
     config::MAX_FRAME_DT,
     narrative::{INTRO, MEMORIES},
     simulation::Realm,
@@ -287,8 +288,10 @@ pub(crate) fn motion(
             });
         }
         if part.index == 6 || part.index == 7 {
-            tr.rotation = Quat::from_rotation_z(if arena.fighter.effect > 0. {
-                0.36 * (t * 12.).sin()
+            tr.rotation = Quat::from_rotation_z(if arena.fighter.attack_phase() == AttackPhase::Windup {
+                -0.28
+            } else if arena.fighter.attack_phase() == AttackPhase::Active {
+                0.36
             } else if arena.fighter.parry > 0. {
                 0.22
             } else {

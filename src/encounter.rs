@@ -1,11 +1,10 @@
 //! Bevy adapter for the engine-independent combat model.
-use crate::controls::{Command as Input, Controls};
 use crate::expedition::WorldState;
 use crate::hud::HudStatus;
 use crate::{blocked, features::GameplayDt, game_state::GameState, RealmWall, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
-    combat::{Action, Fighter, Foe, Impact, Kind, Phase},
+    combat::{Action, AttackPhase, Fighter, Foe, Impact, Kind, Phase, Strike},
     config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT},
     simulation::Realm,
     world::{Region, REGIONS},
@@ -16,6 +15,9 @@ pub(crate) struct Encounter {
     pub fighter: Fighter,
     pub foes: [Foe; 3],
     pub dash_direction: Vec3,
+    attack_aim: Option<(Realm, Vec3)>,
+    strike: Option<(Strike, Realm, Vec3)>,
+    started: Option<Action>,
 }
 impl Default for Encounter {
     fn default() -> Self {
@@ -28,7 +30,50 @@ impl Encounter {
             fighter: Fighter::default(),
             foes: region.foes.map(|spawn| Foe::new(spawn.realm, spawn.kind)),
             dash_direction: Vec3::Z,
+            attack_aim: None,
+            strike: None,
+            started: None,
         }
+    }
+
+    // Capture the old aim before a buffered command can start a new attack.
+    pub(crate) fn advance_fighter(&mut self, dt: f32) {
+        self.strike = self.fighter.tick(dt).and_then(|strike| {
+            self.attack_aim
+                .map(|(realm, forward)| (strike, realm, forward))
+        });
+        self.started = None;
+        if self.fighter.attack_phase() == AttackPhase::Idle {
+            self.attack_aim = None;
+        }
+    }
+
+    pub(crate) fn route_action(&mut self, fresh: Option<Action>, realm: Realm, forward: Vec3) {
+        self.started = self.fighter.resolve_input(fresh);
+        match self.started {
+            Some(Action::Light | Action::Heavy) => self.attack_aim = Some((realm, forward)),
+            Some(Action::Dash) => self.dash_direction = forward,
+            _ => {}
+        }
+    }
+
+    pub(crate) fn committed_forward(&self) -> Option<Vec3> {
+        if matches!(
+            self.fighter.attack_phase(),
+            AttackPhase::Windup | AttackPhase::Active
+        ) {
+            self.attack_aim.map(|(_, forward)| forward)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn cancel_for_shift(&mut self) {
+        self.fighter.cancel_attack();
+        self.fighter.clear_buffer();
+        self.attack_aim = None;
+        self.strike = None;
+        self.started = None;
     }
 
     pub fn remaining(&self) -> usize {
@@ -38,6 +83,10 @@ impl Encounter {
         self.remaining() == 0
     }
 }
+pub(crate) fn clear_buffer(mut arena: ResMut<Encounter>) {
+    arena.fighter.clear_buffer();
+}
+
 #[derive(Component)]
 pub(crate) struct Enemy(pub(crate) usize);
 #[derive(Component)]
@@ -147,7 +196,6 @@ fn clear_between(a: Vec3, b: Vec3, realm: Realm, region: &Region) -> bool {
     region.clear_between(realm, (a.x, a.z), (b.x, b.z))
 }
 pub(crate) fn update(
-    keys: Res<Controls>,
     time: Res<GameplayDt>,
     mut run: ResMut<Run>,
     mut arena: ResMut<Encounter>,
@@ -162,37 +210,34 @@ pub(crate) fn update(
     let dt = time.0;
     let realm = run.0.realm;
     let region = world.route.region();
-    let forward = hero.rotation * Vec3::Z;
-    let action = if keys.just_pressed(Input::Parry) {
-        Some(Action::Parry)
-    } else if keys.just_pressed(Input::Heavy) {
-        Some(Action::Heavy)
-    } else if keys.just_pressed(Input::Light) {
-        Some(Action::Light)
-    } else {
-        None
-    };
-    if let Some(action) = action {
-        if let Some(damage) = arena.fighter.begin(action) {
-            if damage > 0. {
-                let reach = if action == Action::Heavy { 1.95 } else { 1.55 };
-                for (enemy, t) in &enemies {
-                    let delta = planar(t.translation - hero.translation);
-                    let foe = &mut arena.foes[enemy.0];
-                    if foe.alive()
-                        && foe.realm == realm
-                        && delta.length() <= reach
-                        && (delta.length() < 0.25 || delta.normalize_or_zero().dot(forward) > 0.15)
-                        && clear_between(hero.translation, t.translation, realm, region)
-                    {
-                        foe.hit(damage, action == Action::Heavy);
-                    }
+    if let Some(action) = arena.started.take() {
+        status.notice = match action {
+            Action::Light => "Light windup",
+            Action::Heavy => "Heavy windup",
+            Action::Dash => "Dash",
+            Action::Parry => "Parry ready",
+        };
+        status.notice_left = 0.9;
+    }
+    if let Some((strike, attack_realm, forward)) = arena.strike.take() {
+        if attack_realm == realm {
+            let reach = if strike.heavy { 1.95 } else { 1.55 };
+            for (enemy, t) in &enemies {
+                let delta = planar(t.translation - hero.translation);
+                let foe = &mut arena.foes[enemy.0];
+                if foe.alive()
+                    && foe.realm == realm
+                    && delta.length() <= reach
+                    && (delta.length() < 0.25 || delta.normalize_or_zero().dot(forward) > 0.15)
+                    && clear_between(hero.translation, t.translation, realm, region)
+                {
+                    foe.hit(strike.damage, strike.heavy);
                 }
             }
-            status.notice = match action {
-                Action::Light => "Light echo",
-                Action::Heavy => "Heavy echo",
-                _ => "Parry ready",
+            status.notice = if strike.heavy {
+                "Heavy echo"
+            } else {
+                "Light echo"
             };
             status.notice_left = 0.9;
         }
@@ -335,9 +380,18 @@ mod tests {
         }
         for (index, region) in REGIONS.iter().enumerate().rev() {
             app.world_mut().resource_mut::<WorldState>().route.current = index;
-            app.world_mut().resource_mut::<Encounter>().foes[0].hp = 0.;
+            {
+                let mut arena = app.world_mut().resource_mut::<Encounter>();
+                arena.foes[0].hp = 0.;
+                arena.route_action(Some(Action::Heavy), Realm::Living, Vec3::Z);
+                arena.route_action(Some(Action::Light), Realm::Living, Vec3::Z);
+            }
             app.update();
             let arena = app.world().resource::<Encounter>();
+            assert_eq!(arena.fighter.attack_phase(), AttackPhase::Idle);
+            assert_eq!(arena.fighter.buffered_action(), None);
+            assert!(arena.attack_aim.is_none());
+            assert!(arena.strike.is_none());
             for (foe, spawn) in arena.foes.iter().zip(region.foes) {
                 assert_eq!(foe.realm, spawn.realm);
                 assert_eq!(foe.kind, spawn.kind);
