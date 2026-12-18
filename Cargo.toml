@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/echo-core"]
+members = ["crates/echo-core", "crates/echo-py"]
 default-members = [".", "crates/echo-core"]
 resolver = "2"
 
