@@ -7,9 +7,10 @@ pub(crate) struct Immersion {
     pub story:Story,pub music:bool,pub sfx:bool,pub reduced:bool,pub block_frame:bool,
 }
 impl Default for Immersion{fn default()->Self{Self{story:Story::default(),music:true,sfx:true,reduced:false,block_frame:false}}}
-pub(crate) fn playing(i:Res<Immersion>)->bool{i.story.playing()&&!i.block_frame}
-pub(crate) fn input(keys:Res<ButtonInput<KeyCode>>,world:Res<WorldState>,status:Res<HudStatus>,mut i:ResMut<Immersion>){
+pub(crate) fn playing(i:Res<Immersion>,front:Res<crate::front::Front>)->bool{i.story.playing()&&!i.block_frame&&!front.menu&&!front.block}
+pub(crate) fn input(keys:Res<ButtonInput<KeyCode>>,world:Res<WorldState>,status:Res<HudStatus>,mut i:ResMut<Immersion>,front:Res<crate::front::Front>){
     i.block_frame=false;
+    if front.menu||front.block{return;}
     if keys.just_pressed(KeyCode::F7){i.music=!i.music;}
     if keys.just_pressed(KeyCode::F8){i.sfx=!i.sfx;}
     if keys.just_pressed(KeyCode::F9){i.reduced=!i.reduced;}
@@ -61,7 +62,7 @@ pub(crate) fn text(
     }
 }
 pub(crate) fn motion(
-    time:Res<Time>,i:Res<Immersion>,world:Res<WorldState>,status:Res<HudStatus>,arena:Res<Encounter>,run:Res<Run>,
+    time:Res<Time>,i:Res<Immersion>,front:Res<crate::front::Front>,world:Res<WorldState>,status:Res<HudStatus>,arena:Res<Encounter>,run:Res<Run>,
     hero:Query<&Transform,With<Wanderer>>,
     mut parts:Query<(&HeroPart,&mut Transform),(Without<Wanderer>,Without<Mote>)>,
     mut motes:Query<(&Mote,&mut Transform,&mut Visibility),(Without<Wanderer>,Without<HeroPart>)>,
@@ -70,7 +71,7 @@ pub(crate) fn motion(
     let Ok(h)=hero.single()else{return;};
     let moving=previous.map_or(false,|p|p.distance(h.translation)>0.001);
     *previous=Some(h.translation);
-    let active=i.story.playing()&&!world.map_open&&!status.finished;
+    let active=!front.menu&&i.story.playing()&&!world.map_open&&!status.finished;
     if active&&!i.reduced{*clock+=time.delta_secs().min(0.05);}
     let t=*clock;
     for (part,mut tr) in &mut parts{

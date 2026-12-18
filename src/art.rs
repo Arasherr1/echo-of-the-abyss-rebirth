@@ -142,9 +142,9 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
     c.spawn((Camera3d::default(),Transform::from_xyz(0.0,19.5,17.0).looking_at(Vec3::ZERO,Vec3::Y)));
 }
 
-pub(crate) fn animate(time: Res<Time>, i:Res<Immersion>, world:Res<crate::expedition::WorldState>, status:Res<crate::hud::HudStatus>,mut clock:Local<f32>,mut q: Query<(&Orbit,&mut Transform)>) {
+pub(crate) fn animate(time: Res<Time>, i:Res<Immersion>, front:Res<crate::front::Front>, world:Res<crate::expedition::WorldState>, status:Res<crate::hud::HudStatus>,mut clock:Local<f32>,mut q: Query<(&Orbit,&mut Transform)>) {
     if i.reduced {for (orbit,mut tr)in &mut q{tr.translation.y=orbit.origin.y;tr.rotation=Quat::IDENTITY;}return;}
-    if !i.story.playing()||world.map_open||status.finished{return;}
+    if front.menu||!i.story.playing()||world.map_open||status.finished{return;}
     *clock+=time.delta_secs().min(0.05);let t=*clock;
     for (orbit,mut tr) in &mut q {
         tr.translation.y=orbit.origin.y+0.13*(t*1.7+orbit.phase).sin();
