@@ -1,6 +1,8 @@
 use crate::controls::{Command as Input, Controls};
 use bevy::prelude::*;
 mod art;
+#[cfg(test)]
+mod campaign_test;
 mod controls;
 mod encounter;
 mod expedition;
