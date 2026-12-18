@@ -4,6 +4,7 @@ mod art;
 mod controls;
 mod encounter;
 mod expedition;
+mod features;
 mod front;
 mod game_state;
 mod hud;
@@ -18,7 +19,7 @@ use echo_rebirth::simulation::{Journey, Realm};
 use echo_rebirth::world::Region;
 use encounter::Encounter;
 use expedition::WorldState;
-use game_state::{GameState, GameStatePlugin};
+use game_state::GameStatePlugin;
 use hud::HudStatus;
 
 #[derive(Resource, Default)]
@@ -39,13 +40,6 @@ struct Gate;
 fn main() {
     App::new()
         .insert_resource(ClearColor(Color::srgb(0.035, 0.047, 0.071)))
-        .init_resource::<Run>()
-        .init_resource::<HudStatus>()
-        .init_resource::<Encounter>()
-        .init_resource::<WorldState>()
-        .init_resource::<immersion::Immersion>()
-        .init_resource::<front::Front>()
-        .init_resource::<Controls>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Vertical Slice".into(),
@@ -54,61 +48,46 @@ fn main() {
             }),
             ..default()
         }))
-        .add_plugins(GameStatePlugin)
-        .add_systems(Startup, (setup, soundscape::setup, front::apply_initial))
-        .add_systems(
-            PreUpdate,
-            controls::collect
-                .in_set(game_state::CollectInput)
-                .after(bevy::input::InputSystems)
-                .after(bevy::ui::UiSystems::Focus),
-        )
-        .add_systems(
-            Update,
-            (
-                (
-                    expedition::flow,
-                    encounter::reset,
-                    expedition::layout,
-                    (movement, shift, encounter::update)
-                        .chain()
-                        .run_if(game_state::can_act),
-                    (seals, expedition::interact)
-                        .chain()
-                        .run_if(game_state::can_act),
-                )
-                    .chain()
-                    .run_if(in_state(GameState::Playing)),
-                game_state::resolve_outcome,
-                presentation,
-                expedition::visibility,
-                art::animate,
-                encounter::visuals,
-                immersion::motion,
-                hud::refresh,
-                immersion::text,
-                soundscape::update,
-                front::training,
-                front::save,
-                front::ui,
-                controls::visibility,
-            )
-                .chain(),
-        )
+        .add_plugins((
+            GameStatePlugin,
+            features::FramePlugin,
+            features::WorldPlugin,
+            features::CombatPlugin,
+            features::HudPlugin,
+            features::AudioPlugin,
+            features::FrontPlugin,
+            features::InputPlugin,
+        ))
         .run();
 }
 
-fn setup(
+fn setup_world(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     art::build(&mut commands, &mut meshes, &mut materials);
+}
+
+fn setup_combat(
+    mut commands: Commands,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    encounter::spawn(&mut commands, &mut meshes, &mut materials);
+}
+
+fn setup_hud(mut commands: Commands) {
     hud::build(&mut commands);
     immersion::build(&mut commands);
+}
+
+fn setup_front(mut commands: Commands) {
     front::build(&mut commands);
+}
+
+fn setup_controls(mut commands: Commands) {
     controls::build(&mut commands);
-    encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 
 fn blocked(p: Vec3, realm: Realm, region: &Region) -> bool {
