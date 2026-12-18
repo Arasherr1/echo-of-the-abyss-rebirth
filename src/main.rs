@@ -136,7 +136,7 @@ fn finish(
     mut status: ResMut<HudStatus>,
 ) {
     if let Ok(t) = player.single() {
-        if run.0.gate_open() && t.translation.z < -5.8 && t.translation.x.abs() < 1.15 {
+        if run.0.can_finish(t.translation.x, t.translation.z) {
             status.finished = true;
         }
     }

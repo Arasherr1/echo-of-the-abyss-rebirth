@@ -4,7 +4,17 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: genesis-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: rustc --edition=2021 --test src/simulation.rs -o /tmp/genesis-simulation
+      - run: /tmp/genesis-simulation
   check:
     runs-on: ubuntu-latest
     steps:
@@ -13,6 +23,5 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
-      - run: cargo test --lib
       - run: cargo check --all-targets
       - run: cargo check --target wasm32-unknown-unknown

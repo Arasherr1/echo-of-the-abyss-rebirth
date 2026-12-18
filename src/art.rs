@@ -8,7 +8,7 @@ pub struct RealmDecor(pub Realm);
 #[derive(Component)]
 pub struct RealmLight(pub Realm);
 #[derive(Component)]
-struct Orbit { origin: Vec3, phase: f32 }
+pub(crate) struct Orbit { origin: Vec3, phase: f32 }
 
 fn mat(m: &mut Assets<StandardMaterial>, rgb: (f32,f32,f32), metallic: f32) -> Handle<StandardMaterial> {
     m.add(StandardMaterial {
@@ -117,7 +117,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
     c.spawn((Camera3d::default(),Transform::from_xyz(0.0,19.5,17.0).looking_at(Vec3::ZERO,Vec3::Y)));
 }
 
-pub fn animate(time: Res<Time>, mut q: Query<(&Orbit,&mut Transform)>) {
+pub(crate) fn animate(time: Res<Time>, mut q: Query<(&Orbit,&mut Transform)>) {
     let t=time.elapsed_secs();
     for (orbit,mut tr) in &mut q {
         tr.translation.y=orbit.origin.y+0.13*(t*1.7+orbit.phase).sin();

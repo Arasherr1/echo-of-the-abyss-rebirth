@@ -60,6 +60,11 @@ impl Journey {
         true
     }
 
+    /// Gate completion requires both seals and reaching the central threshold.
+    pub fn can_finish(&self, x: f32, z: f32) -> bool {
+        self.gate_open() && z < -5.8 && x.abs() < 1.15
+    }
+
     pub fn gate_open(&self) -> bool {
         self.seals.iter().all(|seal| *seal)
     }
@@ -97,6 +102,29 @@ mod tests {
         assert!(run.shift(true));
         assert!(run.activate_seal(Realm::Hollow));
         assert!(run.gate_open());
+    }
+
+    #[test]
+    fn gate_requires_both_seals_and_centered_crossing() {
+        let mut run = Journey::default();
+        assert!(!run.can_finish(0.0, -6.0));
+        assert!(run.activate_seal(Realm::Living));
+        assert!(run.shift(true));
+        assert!(run.activate_seal(Realm::Hollow));
+        assert!(!run.can_finish(2.0, -6.0));
+        assert!(!run.can_finish(0.0, -5.0));
+        assert!(run.can_finish(0.0, -6.0));
+    }
+
+    #[test]
+    fn realm_regeneration_differs() {
+        let mut run = Journey::default();
+        run.energy = 40.0;
+        run.tick(1.0);
+        assert_eq!(run.energy, 55.0);
+        assert!(run.shift(true));
+        run.tick(1.0);
+        assert_eq!(run.energy, 41.0);
     }
 
     #[test]

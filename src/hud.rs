@@ -5,17 +5,17 @@ use echo_rebirth::simulation::Realm;
 #[derive(Resource,Default)]
 pub struct HudStatus { pub finished: bool, pub notice: &'static str, pub notice_left: f32 }
 #[derive(Component)]
-struct RealmLabel;
+pub(crate) struct RealmLabel;
 #[derive(Component)]
-struct EnergyLabel;
+pub(crate) struct EnergyLabel;
 #[derive(Component)]
-struct EnergyFill;
+pub(crate) struct EnergyFill;
 #[derive(Component)]
-struct Objective;
+pub(crate) struct Objective;
 #[derive(Component)]
-struct Notice;
+pub(crate) struct Notice;
 #[derive(Component)]
-struct Outcome;
+pub(crate) struct Outcome;
 
 pub fn build(c:&mut Commands) {
     let ivory=Color::srgb(0.91,0.87,0.77);
@@ -39,7 +39,7 @@ pub fn build(c:&mut Commands) {
     c.spawn((Outcome,Node{position_type:PositionType::Absolute,left:Val::Percent(0.0),right:Val::Percent(0.0),top:Val::Percent(38.0),padding:UiRect::all(Val::Px(22.0)),justify_content:JustifyContent::Center,..default()},BackgroundColor(dark),Visibility::Hidden))
       .with_children(|p| {p.spawn((Text::new("THE GATE REMEMBERS\nJourney complete — press R to return"),TextFont{font_size:26.0,..default()},TextColor(ivory)));});
 }
-pub fn refresh(
+pub(crate) fn refresh(
     time:Res<Time>,run:Res<Run>,mut status:ResMut<HudStatus>,
     mut texts:Query<(&mut Text,&mut TextColor,Option<&RealmLabel>,Option<&EnergyLabel>,Option<&Objective>,Option<&Notice>)>,
     mut fill:Query<(&mut Node,&mut BackgroundColor),With<EnergyFill>>,
