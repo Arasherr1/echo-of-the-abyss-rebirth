@@ -59,3 +59,42 @@ Regression coverage includes timed windows, large-step crossing, combo damage, e
 Stacked on PR #26. Enemies previously attempted to slide along each axis and could stall indefinitely when the player stood across the middle of a wall. The independent navigation module selects a visible waypoint around the current realm's wall. The encounter adapter supplies the existing substep movement budget only during Approach. No persistent route state or dependencies are added.
 
 Regression coverage includes both directions around all six region/realm walls at two step sizes, direct movement, deterministic side choice, retargeting, blocked goals, arena boundaries, and a headless Bevy encounter where an enemy must round a wall before telegraphing and dealing damage. Run the existing simulation, formatting, Clippy, all-target tests, native/WASM, Linux packaging and launch checks. Retarget to main and revalidate after #26 merges. A rendered pursuit playtest and full device testing remain outstanding.
+
+## Phase 3A — Campaign regression and state-aware Linux smoke
+
+The post-Path-1 candidate adds a deterministic headless regression using
+the real Bevy gameplay schedule and semantic commands. The test starts
+at Title, opens and skips the prologue, completes all three regions,
+visits each sanctuary, recovers each memory, opens both seals in the
+required order, clears all encounters through the King's three realm
+phases and enters the final gate. It checks the in-memory checkpoint
+after each step, victory clearing, and returning to a title where Continue
+is unavailable. A separate trial lets the Wanderer die to real enemy
+damage and tests retry from that outcome. The driver reads geometry and
+telegraph timings and sends movement and command inputs. It never sets
+HP, transforms, progress, realms or screen state.
+
+The Linux package smoke now uses real X11 keyboard events in Xvfb.
+An opt-in, read-only observer (ECHO_QA_TRACE=1 on Linux) reports state
+and the actual Bevy panel visibility after presentation. The shell
+harness requires matching screen and panel states, moves and shifts,
+checks that health, position, action timers and enemy state freeze under
+pause, journal and map overlays, retries the region, changes settings
+and verifies the written REBIRTH1 file. It shuts down the native process,
+restarts from the saved profile and continues. A separately authored
+second-region checkpoint fixture verifies the Continue and New Journey
+confirmation flows. A malformed fixture verifies rejection and recovery.
+No normal player storage is touched. Screenshots and assertion traces
+are retained by CI. Build and run locally with an X11 display:
+
+```sh
+cargo build --locked -p echo-rebirth --release
+xvfb-run -a -s "-screen 0 1280x800x24" bash tools/linux_smoke.sh target/release/echo-rebirth evidence
+```
+
+The tests use no Python and preserve the existing separate Python
+tooling workflow. The headless campaign is not a rendered campaign
+playthrough. The rendered smoke covers the menu, opening region and a
+checkpoint fixture; hardware frame times, audible cues, visual quality
+during boss combat, WASM browser execution and physical gamepad/touch
+input still require separate playtests.

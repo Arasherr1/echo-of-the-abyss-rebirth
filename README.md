@@ -51,7 +51,7 @@ rustup target add wasm32-unknown-unknown
 cargo check --locked -p echo-rebirth --target wasm32-unknown-unknown
 ```
 
-The [Genesis CI workflow](.github/workflows/ci.yml) also runs the independent simulation tests, packages a Linux release build after checks on pushes, and captures launch screenshots. A successful compile or launch smoke does not certify a full playthrough, hardware performance, audible sound, browser execution, mobile packaging, or device input.
+The [Genesis CI workflow](.github/workflows/ci.yml) also runs the independent simulation tests, packages a Linux release build after checks on pushes, and captures screenshots and verifies menu screens, movement, overlays and checkpoint restart. A successful compile or launch smoke does not certify a full playthrough, hardware performance, audible sound, browser execution, mobile packaging, or device input.
 
 Keep Bevy pinned while stabilizing the current slice. Review the [runtime gates and evidence](docs/RUNTIME_STABILIZATION.md), [design brief](docs/DESIGN.md), [visual system](docs/VISUAL_SYSTEM.md), and [feature plugins](docs/FEATURE_PLUGINS.md). Engine migration, browser deployment, mobile packaging, final art and localization are separate validation milestones.
 

@@ -47,48 +47,18 @@ jobs:
     needs: package-linux
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: echo-rebirth-vertical-slice-linux
           path: dist
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers libasound2t64 libudev1 libxkbcommon-x11-0 libxkbcommon0 libxcb-xkb1
-      - name: Launch title and enter the prologue
+      - name: Verify screens, input, settings and checkpoint restart
         shell: bash
         run: |
           chmod +x dist/echo-rebirth
-          mkdir -p evidence
-          export XDG_DATA_HOME="$RUNNER_TEMP/echo-smoke-profile"
-          export WGPU_BACKEND=vulkan
-          export RUST_BACKTRACE=1
-          export RUST_LOG=info
           ldconfig -p | grep 'libxkbcommon-x11.so'
-          export ECHO_LOW_GRAPHICS=1
-          trap 'cat evidence/game.log 2>/dev/null || true' EXIT
-          xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '
-            ./dist/echo-rebirth >evidence/game.log 2>&1 &
-            pid=$!
-            trap "kill $pid 2>/dev/null || true" EXIT
-            window=""
-            for _ in $(seq 1 40); do
-              kill -0 "$pid"
-              window=$(xdotool search --name "Echo of the Abyss: Rebirth" 2>/dev/null | head -1 || true)
-              [ -n "$window" ] && break
-              sleep 1
-            done
-            test -n "$window"
-            sleep 5
-            kill -0 "$pid"
-            import -window "$window" evidence/title.png
-            xdotool windowfocus "$window" key 1
-            sleep 2
-            kill -0 "$pid"
-            import -window "$window" evidence/prologue.png
-            xdotool key Escape
-            sleep 3
-            kill -0 "$pid"
-            import -window "$window" evidence/arena.png
-            ! grep -q "panicked at" evidence/game.log
-          '
+          xvfb-run -a -s "-screen 0 1280x800x24" bash tools/linux_smoke.sh dist/echo-rebirth evidence
       - uses: actions/upload-artifact@v4
         if: always()
         with:
