@@ -24,7 +24,7 @@ pub const REGIONS:[Region;COUNT]=[
         seals:[(5.6,-3.5),(-6.,-3.5)],foes:[(-5.,2.0),(5.,-1.),(5.,-2.8)],first:Some(Realm::Living),
         secret:(-3.8,-1.5),shrine:(1.8,5.4)},
 ];
-#[derive(Default,Clone,Debug)]
+#[derive(Default,Clone,Debug,PartialEq,Eq)]
 pub struct Expedition {
     pub current:usize,pub completed:[bool;COUNT],
     pub secrets:[bool;COUNT],pub shrines:[bool;COUNT],

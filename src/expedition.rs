@@ -1,5 +1,6 @@
 //! Bevy world orchestration; layout changes reuse arena entities.
 use bevy::prelude::*;
+use crate::controls::{Controls,Command as Input};
 use crate::{Run,Wanderer,RealmWall,Seal,encounter::Encounter,hud::HudStatus};
 use echo_rebirth::{simulation::{Journey,Realm},world::{Expedition,Progress,realm_index}};
 #[derive(Resource)]
@@ -13,7 +14,7 @@ impl Default for WorldState{
 #[derive(Component)] pub(crate) struct Shrine;
 #[derive(Component)] pub(crate) struct Secret;
 pub(crate) fn flow(
-    keys:Res<ButtonInput<KeyCode>>,mut world:ResMut<WorldState>,mut run:ResMut<Run>,
+    keys:Res<Controls>,mut world:ResMut<WorldState>,mut run:ResMut<Run>,
     arena:Res<Encounter>,mut status:ResMut<HudStatus>,mut front:ResMut<crate::front::Front>,mut player:Query<&mut Transform,With<Wanderer>>,
 ){
     let Ok(mut hero)=player.single_mut()else{return;};
@@ -23,8 +24,8 @@ pub(crate) fn flow(
         if request==crate::front::Request::Continue{if let Some(route)=&front.profile.checkpoint{world.route=route.clone();}}
         reset=true;
     }
-    else if keys.just_pressed(KeyCode::KeyR)&&!(status.finished&&run.0.health>0.){reset=true;}
-    else if keys.just_pressed(KeyCode::KeyM)&&!status.finished{world.map_open=!world.map_open;return;}
+    else if keys.just_pressed(Input::Retry)&&!(status.finished&&run.0.health>0.){reset=true;}
+    else if (keys.just_pressed(Input::Map)||world.map_open&&keys.just_pressed(Input::Back))&&!status.finished{world.map_open=!world.map_open;return;}
     else if !status.finished&&!world.map_open{
         match world.route.advance(&run.0,arena.cleared(),hero.translation.x,hero.translation.z){
             Progress::Next=>reset=true,
@@ -59,10 +60,10 @@ pub(crate) fn layout(
     world.dirty=false;
 }
 pub(crate) fn interact(
-    keys:Res<ButtonInput<KeyCode>>,mut world:ResMut<WorldState>,mut run:ResMut<Run>,
+    keys:Res<Controls>,mut world:ResMut<WorldState>,mut run:ResMut<Run>,
     mut status:ResMut<HudStatus>,player:Query<&Transform,With<Wanderer>>,
 ){
-    if status.finished||world.map_open||!keys.just_pressed(KeyCode::KeyE){return;}
+    if status.finished||world.map_open||!keys.just_pressed(Input::Interact){return;}
     let Ok(t)=player.single()else{return;};
     let (x,z)=(t.translation.x,t.translation.z);
     if world.route.claim_secret(run.0.realm,x,z){

@@ -1,5 +1,6 @@
 //! Narrative UI and presentation motion. Gameplay pauses while reading.
 use bevy::prelude::*;
+use crate::controls::{Controls,Command as Input};
 use crate::{Run,Wanderer,encounter::Encounter,expedition::WorldState,hud::HudStatus};
 use echo_rebirth::{narrative::{Story,INTRO,MEMORIES},simulation::Realm};
 #[derive(Resource)]
@@ -8,16 +9,16 @@ pub(crate) struct Immersion {
 }
 impl Default for Immersion{fn default()->Self{Self{story:Story::default(),music:true,sfx:true,reduced:false,block_frame:false}}}
 pub(crate) fn playing(i:Res<Immersion>,front:Res<crate::front::Front>)->bool{i.story.playing()&&!i.block_frame&&!front.menu&&!front.block}
-pub(crate) fn input(keys:Res<ButtonInput<KeyCode>>,world:Res<WorldState>,status:Res<HudStatus>,mut i:ResMut<Immersion>,front:Res<crate::front::Front>){
+pub(crate) fn input(keys:Res<Controls>,world:Res<WorldState>,status:Res<HudStatus>,mut i:ResMut<Immersion>,front:Res<crate::front::Front>){
     i.block_frame=false;
     if front.menu||front.block{return;}
-    if keys.just_pressed(KeyCode::F7){i.music=!i.music;}
-    if keys.just_pressed(KeyCode::F8){i.sfx=!i.sfx;}
-    if keys.just_pressed(KeyCode::F9){i.reduced=!i.reduced;}
+    if keys.just_pressed(Input::Music){i.music=!i.music;}
+    if keys.just_pressed(Input::Effects){i.sfx=!i.sfx;}
+    if keys.just_pressed(Input::Motion){i.reduced=!i.reduced;}
     if !i.story.started{
-        if keys.just_pressed(KeyCode::Escape){i.story.skip();i.block_frame=true;}
-        else if keys.just_pressed(KeyCode::Enter){i.story.advance();i.block_frame=true;}
-    }else if (keys.just_pressed(KeyCode::KeyC)||i.story.journal&&keys.just_pressed(KeyCode::Escape))&&!world.map_open&&!status.finished{
+        if keys.just_pressed(Input::Back){i.story.skip();i.block_frame=true;}
+        else if keys.just_pressed(Input::Confirm){i.story.advance();i.block_frame=true;}
+    }else if (keys.just_pressed(Input::Journal)||i.story.journal&&keys.just_pressed(Input::Back))&&!world.map_open&&!status.finished{
         i.story.toggle_journal();i.block_frame=true;
     }
 }
@@ -37,7 +38,7 @@ pub(crate) fn build(c:&mut Commands){
             p.spawn((Text::new("ECHO OF THE ABYSS / REBIRTH"),TextFont{font_size:16.,..default()},TextColor(gold)));
             p.spawn((StoryTitle,Text::new(INTRO[0].0),TextFont{font_size:34.,..default()},TextColor(ivory)));
             p.spawn((StoryBody,Text::new(INTRO[0].1),TextFont{font_size:22.,..default()},TextColor(ivory)));
-            p.spawn((StoryHint,Text::new("ENTER  Continue   |   ESC  Skip"),TextFont{font_size:15.,..default()},TextColor(gold)));
+            p.spawn((StoryHint,Text::new("ENTER / tap right  Continue  |  ESC / tap left  Skip"),TextFont{font_size:15.,..default()},TextColor(gold)));
          });
       });
     c.spawn((AudioHint,Text::new("F7 Music / F8 Effects / F9 Reduced motion"),TextFont{font_size:12.,..default()},TextColor(ivory),Node{position_type:PositionType::Absolute,right:Val::Px(20.),bottom:Val::Px(20.),padding:UiRect::all(Val::Px(9.)),..default()},BackgroundColor(Color::srgb(0.035,0.047,0.071))));
@@ -56,7 +57,7 @@ pub(crate) fn text(
                 else{b.push_str(&format!("Memory {} — undiscovered\n\n",n+1));}
             }b
         }else{INTRO[i.story.page].1.into()}}
-        else if hint.is_some(){if i.story.journal{"C / ESC  Close journal".into()}else{format!("{} / {}   ENTER  Continue   |   ESC  Skip",i.story.page+1,INTRO.len())}}
+        else if hint.is_some(){if i.story.journal{"C / ESC / tap  Close journal".into()}else{format!("{} / {}   ENTER  Continue   |   ESC  Skip",i.story.page+1,INTRO.len())}}
         else{continue};
         if t.0!=next{t.0=next;}
     }

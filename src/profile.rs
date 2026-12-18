@@ -1,6 +1,6 @@
 //! Versioned checkpoint and preferences, independent of rendering and platform.
 use crate::world::{Expedition,COUNT};
-#[derive(Clone,Debug)]
+#[derive(Clone,Debug,PartialEq,Eq)]
 pub struct Profile {
     pub checkpoint:Option<Expedition>,
     pub music:bool,pub effects:bool,pub reduced:bool,

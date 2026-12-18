@@ -1,13 +1,25 @@
 //! Title, pause, settings and checkpoint lifecycle.
 use bevy::prelude::*;
+use crate::controls::{Controls,Command as Input};
 use crate::{Run,Wanderer,encounter::Encounter,expedition::WorldState,hud::HudStatus,immersion::Immersion};
 use echo_rebirth::{profile::{Profile,Lesson},narrative::Story,simulation::Realm};
+#[cfg(target_arch="wasm32")]
 const STORAGE_KEY:&str="echo-rebirth-profile-v1";
 #[cfg(not(target_arch="wasm32"))]
 fn path()->Option<std::path::PathBuf>{
+    // Native launchers can inject their OS-provided private app data directory.
+    if let Some(base)=std::env::var_os("ECHO_DATA_DIR").map(std::path::PathBuf::from).filter(|p|p.is_absolute()){
+        return Some(base.join("profile-v1.txt"));
+    }
+    #[cfg(target_os="android")]
+    {return bevy::winit::ANDROID_APP.get()?.internal_data_path().map(|p|p.join("echo-rebirth/profile-v1.txt"));}
+    #[cfg(target_os="ios")]
+    {return std::env::var_os("HOME").map(std::path::PathBuf::from).filter(|p|p.is_absolute()).map(|p|p.join("Library/Application Support/Echo Rebirth/profile-v1.txt"));}
+    #[cfg(not(any(target_os="android",target_os="ios")))]
     let base=std::env::var_os("XDG_DATA_HOME").or_else(||std::env::var_os("APPDATA")).map(std::path::PathBuf::from)
         .or_else(||std::env::var_os("HOME").map(|h|std::path::PathBuf::from(h).join(".local/share")))?;
-    Some(base.join("echo-rebirth").join("profile-v1.txt"))
+    #[cfg(not(any(target_os="android",target_os="ios")))]
+    {Some(base.join("echo-rebirth").join("profile-v1.txt"))}
 }
 #[cfg(not(target_arch="wasm32"))]
 fn load()->Option<String>{std::fs::read_to_string(path()?).ok()}
@@ -25,14 +37,14 @@ fn store(s:&str)->bool{web_sys::window().and_then(|w|w.local_storage().ok().flat
 #[derive(Clone,Copy,PartialEq)]pub(crate) enum Request{New,Continue}
 #[derive(Resource)]pub(crate) struct Front{
     pub profile:Profile,pub menu:bool,pub in_run:bool,pub block:bool,pub request:Option<Request>,
-    confirm:bool,pub lesson:Lesson,pub message:&'static str,last:String,
+    confirm:bool,pub lesson:Lesson,pub message:&'static str,last:Profile, dirty:bool, retry_in:f32,
 }
 impl Default for Front{
     fn default()->Self{
         let raw=load();let parsed=raw.as_deref().and_then(Profile::decode);
         let message=if raw.is_some()&&parsed.is_none(){"Invalid checkpoint ignored"}else{""};
-        let profile=parsed.unwrap_or_default();let last=profile.encode();
-        Self{profile,menu:true,in_run:false,block:false,request:None,confirm:false,lesson:Lesson::default(),message,last}
+        let profile=parsed.unwrap_or_default();let last=profile.clone();
+        Self{profile,menu:true,in_run:false,block:false,request:None,confirm:false,lesson:Lesson::default(),message,last,dirty:false,retry_in:0.}
     }
 }
 #[derive(Component)]pub(crate) struct Menu;
@@ -42,23 +54,23 @@ impl Default for Front{
 pub(crate) fn apply_initial(front:Res<Front>,mut i:ResMut<Immersion>){
     i.music=front.profile.music;i.sfx=front.profile.effects;i.reduced=front.profile.reduced;
 }
-pub(crate) fn input(keys:Res<ButtonInput<KeyCode>>,mut front:ResMut<Front>,mut i:ResMut<Immersion>,world:Res<WorldState>,status:Res<HudStatus>,buttons:Query<(&Choice,&Interaction),Changed<Interaction>>){
+pub(crate) fn input(keys:Res<Controls>,mut front:ResMut<Front>,mut i:ResMut<Immersion>,world:Res<WorldState>,status:Res<HudStatus>,buttons:Query<(&Choice,&Interaction),Changed<Interaction>>){
     front.block=false;
     if !front.menu{
-        if i.story.playing()&&!world.map_open&&(keys.just_pressed(KeyCode::Escape)||keys.just_pressed(KeyCode::KeyN)){
+        if i.story.playing()&&!world.map_open&&(keys.just_pressed(Input::Back)||keys.just_pressed(Input::Menu)){
             front.menu=true;front.block=true;front.confirm=false;
         }
         return;
     }
     let click=buttons.iter().find_map(|(choice,interaction)|if *interaction==Interaction::Pressed{Some(*choice)}else{None});
-    let choice=click.or_else(||if keys.just_pressed(KeyCode::Digit1){Some(Choice::New)}
-        else if keys.just_pressed(KeyCode::Digit2)||keys.just_pressed(KeyCode::Enter){Some(Choice::Continue)}
-        else if keys.just_pressed(KeyCode::F7){Some(Choice::Music)}
-        else if keys.just_pressed(KeyCode::F8){Some(Choice::Effects)}
-        else if keys.just_pressed(KeyCode::F9){Some(Choice::Motion)}
-        else if keys.just_pressed(KeyCode::Digit3){Some(Choice::MusicLevel)}
-        else if keys.just_pressed(KeyCode::Digit4){Some(Choice::EffectsLevel)}else{None});
-    if keys.just_pressed(KeyCode::Escape)&&front.in_run&&!status.finished{
+    let choice=click.or_else(||if keys.just_pressed(Input::New){Some(Choice::New)}
+        else if keys.just_pressed(Input::Continue)||keys.just_pressed(Input::Confirm){Some(Choice::Continue)}
+        else if keys.just_pressed(Input::Music){Some(Choice::Music)}
+        else if keys.just_pressed(Input::Effects){Some(Choice::Effects)}
+        else if keys.just_pressed(Input::Motion){Some(Choice::Motion)}
+        else if keys.just_pressed(Input::MusicLevel){Some(Choice::MusicLevel)}
+        else if keys.just_pressed(Input::EffectsLevel){Some(Choice::EffectsLevel)}else{None});
+    if keys.just_pressed(Input::Back)&&front.in_run&&!status.finished{
         front.menu=false;front.block=true;front.confirm=false;return;
     }
     match choice{
@@ -83,15 +95,23 @@ pub(crate) fn input(keys:Res<ButtonInput<KeyCode>>,mut front:ResMut<Front>,mut i
         None=>{}
     }
 }
-pub(crate) fn save(mut front:ResMut<Front>,i:Res<Immersion>,world:Res<WorldState>,run:Res<Run>,status:Res<HudStatus>){
+pub(crate) fn save(mut front:ResMut<Front>,time:Res<Time>,i:Res<Immersion>,world:Res<WorldState>,run:Res<Run>,status:Res<HudStatus>){
     front.profile.music=i.music;front.profile.effects=i.sfx;front.profile.reduced=i.reduced;
     if front.in_run&&i.story.started&&front.request.is_none()&&!world.dirty{
-        front.profile.checkpoint=if status.finished&&run.0.health>0.{None}else{Some(world.route.clone())};
+        let desired=if status.finished&&run.0.health>0.{None}else{Some(&world.route)};
+        if front.profile.checkpoint.as_ref()!=desired{front.profile.checkpoint=desired.cloned();}
     }
+    front.dirty=front.profile!=front.last;
+    if !front.dirty{return;}
+    front.retry_in=(front.retry_in-time.delta_secs()).max(0.);
+    if front.retry_in>0.{return;}
     let encoded=front.profile.encode();
-    if encoded!=front.last{
-        if store(&encoded){front.message="Checkpoint / settings saved";}else{front.message="Storage unavailable — progress is session-only";}
-        front.last=encoded;
+    if store(&encoded){
+        front.last=front.profile.clone();front.dirty=false;
+        front.message="Checkpoint / settings saved";
+    }else{
+        front.message="Storage unavailable — retrying; progress currently session-only";
+        front.retry_in=5.;
     }
 }
 pub(crate) fn build(c:&mut Commands){

@@ -1,5 +1,6 @@
 //! Bevy adapter for the engine-independent combat model.
 use bevy::prelude::*;
+use crate::controls::{Controls,Command as Input};
 use crate::{Run,Wanderer,RealmWall,blocked};
 use crate::hud::HudStatus;
 use crate::expedition::WorldState;
@@ -72,7 +73,7 @@ fn clear_between(a:Vec3,b:Vec3,realm:Realm,walls:&Query<(&RealmWall,&Transform),
     (1..=8).all(|i|!blocked(a.lerp(b,i as f32/8.),realm,walls))
 }
 pub(crate) fn update(
-    keys:Res<ButtonInput<KeyCode>>,time:Res<Time>,mut run:ResMut<Run>,
+    keys:Res<Controls>,time:Res<Time>,mut run:ResMut<Run>,
     mut arena:ResMut<Encounter>,mut status:ResMut<HudStatus>,world:Res<WorldState>,
     player:Query<&Transform,With<Wanderer>>,
     walls:Query<(&RealmWall,&Transform),Without<Wanderer>>,
@@ -83,9 +84,9 @@ pub(crate) fn update(
     let dt=time.delta_secs().min(0.05);
     let realm=run.0.realm;
     let forward=hero.rotation*Vec3::Z;
-    let action=if keys.just_pressed(KeyCode::KeyK){Some(Action::Parry)}
-      else if keys.just_pressed(KeyCode::KeyL){Some(Action::Heavy)}
-      else if keys.just_pressed(KeyCode::KeyJ){Some(Action::Light)}else{None};
+    let action=if keys.just_pressed(Input::Parry){Some(Action::Parry)}
+      else if keys.just_pressed(Input::Heavy){Some(Action::Heavy)}
+      else if keys.just_pressed(Input::Light){Some(Action::Light)}else{None};
     if let Some(action)=action {
         if let Some(damage)=arena.fighter.begin(action) {
             if damage>0. {

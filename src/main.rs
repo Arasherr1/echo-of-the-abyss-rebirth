@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use crate::controls::{Controls,Command as Input};
 mod art;
 mod hud;
 mod encounter;
@@ -6,6 +7,7 @@ mod expedition;
 mod immersion;
 mod soundscape;
 mod front;
+mod controls;
 use expedition::WorldState;
 use encounter::Encounter;
 use echo_rebirth::combat::Action;
@@ -39,6 +41,7 @@ fn main() {
         .init_resource::<WorldState>()
         .init_resource::<immersion::Immersion>()
         .init_resource::<front::Front>()
+        .init_resource::<Controls>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Vertical Slice".into(),
@@ -48,7 +51,7 @@ fn main() {
             ..default()
         }))
         .add_systems(Startup, (setup, soundscape::setup, front::apply_initial))
-        .add_systems(Update, (front::input, immersion::input, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact).chain().run_if(immersion::playing), presentation, expedition::visibility, art::animate, encounter::visuals, immersion::motion, hud::refresh, immersion::text, soundscape::update, front::training, front::save, front::ui).chain())
+        .add_systems(Update, (controls::collect, front::input, immersion::input, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact).chain().run_if(immersion::playing), presentation, expedition::visibility, art::animate, encounter::visuals, immersion::motion, hud::refresh, immersion::text, soundscape::update, front::training, front::save, front::ui, controls::visibility).chain())
         .run();
 }
 
@@ -61,6 +64,7 @@ fn setup(
     hud::build(&mut commands);
     immersion::build(&mut commands);
     front::build(&mut commands);
+    controls::build(&mut commands);
     encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 
@@ -73,7 +77,7 @@ fn blocked(p: Vec3, realm: Realm, walls: &Query<(&RealmWall, &Transform), Withou
 }
 
 fn movement(
-    keys: Res<ButtonInput<KeyCode>>,
+    keys: Res<Controls>,
     time: Res<Time>,
     mut run: ResMut<Run>,
     status: Res<HudStatus>,
@@ -87,13 +91,9 @@ fn movement(
     run.0.tick(dt);
     arena.fighter.tick(dt);
     let Ok(mut t) = player.single_mut() else { return };
-    let mut d = Vec3::ZERO;
-    if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) { d.z -= 1.0; }
-    if keys.pressed(KeyCode::KeyS) || keys.pressed(KeyCode::ArrowDown) { d.z += 1.0; }
-    if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) { d.x -= 1.0; }
-    if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) { d.x += 1.0; }
+    let d = Vec3::new(keys.movement.x,0.,keys.movement.y);
     let speed = if run.0.realm == Realm::Hollow { 4.4 } else { 4.0 };
-    if keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight) {
+    if keys.just_pressed(Input::Dash) {
         if arena.fighter.begin(Action::Dash).is_some() {
             arena.dash_direction=if d.length_squared()>0. {d.normalize_or_zero()} else {t.rotation*Vec3::Z};
         }
@@ -111,7 +111,7 @@ fn movement(
 }
 
 fn shift(
-    keys: Res<ButtonInput<KeyCode>>,
+    keys: Res<Controls>,
     mut run: ResMut<Run>,
     mut status: ResMut<HudStatus>,
     arena: Res<Encounter>,
@@ -119,7 +119,7 @@ fn shift(
     player: Query<&Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished || world.map_open || arena.fighter.dash>0. || !keys.just_pressed(KeyCode::Space) { return; }
+    if status.finished || world.map_open || arena.fighter.dash>0. || !keys.just_pressed(Input::ShiftRealm) { return; }
     let Ok(t) = player.single() else { return };
     let next = if run.0.realm == Realm::Living { Realm::Hollow } else { Realm::Living };
     let clear = !blocked(t.translation, next, &walls);

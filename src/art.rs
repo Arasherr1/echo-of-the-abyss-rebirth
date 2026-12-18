@@ -133,7 +133,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         let e=piece(c,&ball,&teal,origin,Vec3::splat(0.045));
         c.entity(e).insert(Mote{origin,phase:n as f32*1.71});
     }
-    c.spawn((DirectionalLight{illuminance: 5500.0,shadows_enabled:true,..default()},
+    c.spawn((DirectionalLight{illuminance: 5500.0,shadows_enabled:!cfg!(any(target_os="android",target_os="ios",target_arch="wasm32")) && std::env::var_os("ECHO_LOW_GRAPHICS").is_none(),..default()},
         Transform::from_xyz(5.0,10.0,6.0).looking_at(Vec3::ZERO,Vec3::Y)));
     for (realm,color,x) in [(Realm::Living,Color::srgb(0.3,1.0,0.78),-4.0),(Realm::Hollow,Color::srgb(0.65,0.28,1.0),4.0)] {
         c.spawn((RealmLight(realm),PointLight{color,intensity:4500.0,range:18.0,..default()},Transform::from_xyz(x,5.0,-2.0)));
