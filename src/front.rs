@@ -310,7 +310,7 @@ pub(crate) fn build(c: &mut Commands) {
             p.spawn((
                 Text::new("ECHO OF THE ABYSS"),
                 TextFont {
-                    font_size: 36.,
+                    font_size: FontSize::Px(36.),
                     ..default()
                 },
                 TextColor(ivory),
@@ -318,7 +318,7 @@ pub(crate) fn build(c: &mut Commands) {
             p.spawn((
                 Text::new("R E B I R T H  /  VERTICAL SLICE"),
                 TextFont {
-                    font_size: 15.,
+                    font_size: FontSize::Px(15.),
                     ..default()
                 },
                 TextColor(gold),
@@ -348,7 +348,7 @@ pub(crate) fn build(c: &mut Commands) {
                         choice,
                         Text::new(label),
                         TextFont {
-                            font_size: 17.,
+                            font_size: FontSize::Px(17.),
                             ..default()
                         },
                         TextColor(ivory),
@@ -359,7 +359,7 @@ pub(crate) fn build(c: &mut Commands) {
                 MenuLine,
                 Text::new("Two worlds. One broken soul."),
                 TextFont {
-                    font_size: 14.,
+                    font_size: FontSize::Px(14.),
                     ..default()
                 },
                 TextColor(gold),
@@ -371,7 +371,7 @@ pub(crate) fn build(c: &mut Commands) {
         GlobalZIndex(3),
         Text::new(""),
         TextFont {
-            font_size: 15.,
+            font_size: FontSize::Px(15.),
             ..default()
         },
         TextColor(ivory),
