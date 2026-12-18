@@ -25,3 +25,17 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
       - run: cargo check --all-targets
       - run: cargo check --target wasm32-unknown-unknown
+  package-linux:
+    needs: [simulation, check]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
+      - run: cargo build --release
+      - run: mkdir -p dist && cp target/release/echo-rebirth README.md docs/VERTICAL_SLICE.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-rebirth-vertical-slice-linux
+          path: dist/

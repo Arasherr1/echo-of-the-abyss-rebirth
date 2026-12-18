@@ -1,6 +1,6 @@
 [package]
 name = "echo-rebirth"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 
 [dependencies]
@@ -8,3 +8,6 @@ bevy = { version = "=0.16.1", default-features = false, features = ["bevy_asset"
 
 [profile.dev.package."*"]
 opt-level = 2
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Storage"] }

@@ -31,6 +31,7 @@ pub(crate) struct Enemy(pub(crate) usize);
 pub(crate) struct Warning(usize);
 #[derive(Component)]
 pub(crate) struct Pulse;
+#[derive(Component)]pub(crate) struct Crown;
 
 pub(crate) fn spawn(c:&mut Commands, meshes:&mut Assets<Mesh>,m:&mut Assets<StandardMaterial>) {
     let cube=meshes.add(Cuboid::new(1.,1.,1.));
@@ -49,6 +50,7 @@ pub(crate) fn spawn(c:&mut Commands, meshes:&mut Assets<Mesh>,m:&mut Assets<Stan
                 p.spawn((Mesh3d(cube.clone()),MeshMaterial3d(ivory.clone()),Transform::from_xyz(0.,1.35,0.18).with_scale(Vec3::new(0.32,0.22,0.2))));
                 if kind==Kind::Sentinel {
                     p.spawn((Mesh3d(cube.clone()),MeshMaterial3d(ivory.clone()),Transform::from_xyz(0.44,0.65,0.).with_scale(Vec3::new(0.19,0.84,0.57))));
+                    p.spawn((Crown,Mesh3d(cube.clone()),MeshMaterial3d(amber.clone()),Transform::from_xyz(0.,1.65,0.).with_scale(Vec3::new(0.42,0.16,0.34)),Visibility::Hidden));
                 }
             });
         c.spawn((Warning(i),Mesh3d(ring.clone()),MeshMaterial3d(amber.clone()),Transform::from_xyz(x,0.075,z).with_scale(Vec3::new(1.35,1.,1.35)),Visibility::Hidden));
@@ -59,8 +61,10 @@ pub(crate) fn spawn(c:&mut Commands, meshes:&mut Assets<Mesh>,m:&mut Assets<Stan
 pub(crate) fn reset(world:Res<WorldState>,mut arena:ResMut<Encounter>,mut enemies:Query<(&Enemy,&mut Transform)>) {
     if !world.dirty{return;}
     *arena=Encounter::default();
+    if world.route.current==2{arena.foes[0]=Foe::new(Realm::Living,Kind::HollowKing);}
     for (enemy,mut t) in &mut enemies {
         let (x,z)=world.route.region().foes[enemy.0];t.translation=Vec3::new(x,0.,z);
+        t.scale=if world.route.current==2&&enemy.0==0{Vec3::splat(1.5)}else{Vec3::ONE};
     }
 }
 fn planar(v:Vec3)->Vec3 {Vec3::new(v.x,0.,v.z)}
@@ -103,8 +107,15 @@ pub(crate) fn update(
     for (enemy,mut t) in &mut enemies {
         let i=enemy.0;
         let delta=planar(hero.translation-t.translation);
+        let desired=arena.foes[i].desired_realm();
+        if arena.foes[i].alive()&&arena.foes[i].realm!=desired{
+            // A deterministic safe fallback prevents an invisible boss trapped in the other wall.
+            if blocked(t.translation,desired,&walls){t.translation=Vec3::new(0.,0.,-4.8);}
+            arena.foes[i].realm=desired;arena.foes[i].phase=Phase::Recover(0.8);
+            status.notice=if desired==Realm::Hollow{"The Hollow King crosses into the Hollow"}else{"The Hollow King returns to the Living"};status.notice_left=2.5;
+        }
         let active=arena.foes[i].realm==realm;
-        let nearby=delta.length()<1.45 && clear_between(t.translation,hero.translation,realm,&walls);
+        let nearby=delta.length()<arena.foes[i].reach() && clear_between(t.translation,hero.translation,realm,&walls);
         let impact=arena.foes[i].advance(dt,active,nearby);
         if !active || !arena.foes[i].alive(){continue;}
         if matches!(arena.foes[i].phase,Phase::Approach) && !nearby {
@@ -116,7 +127,7 @@ pub(crate) fn update(
             if !blocked(p,realm,&walls){t.translation.z=p.z;}
         }
         if impact {
-            let damage=if arena.foes[i].kind==Kind::Sentinel{18.}else{11.};
+            let damage=arena.foes[i].damage();
             match arena.fighter.receive(&mut run.0.health,damage) {
                 Impact::Parried=>{arena.foes[i].phase=Phase::Recover(1.5);status.notice="Perfect parry";}
                 Impact::Dodged=>status.notice="Evaded",
@@ -128,12 +139,13 @@ pub(crate) fn update(
     }
 }
 pub(crate) fn visuals(
-    run:Res<Run>,arena:Res<Encounter>,status:Res<HudStatus>,
+    run:Res<Run>,arena:Res<Encounter>,status:Res<HudStatus>,world:Res<WorldState>,
     player:Query<&Transform,With<Wanderer>>,
     mut set:ParamSet<(
         Query<(&Enemy,&Transform,&mut Visibility)>,
         Query<(&Warning,&mut Transform,&mut Visibility),Without<Wanderer>>,
         Query<(&mut Transform,&mut Visibility),(With<Pulse>,Without<Wanderer>)>,
+        Query<&mut Visibility,With<Crown>>,
     )>,
 ) {
     let mut positions=[Vec3::ZERO;3];
@@ -143,9 +155,10 @@ pub(crate) fn visuals(
     }
     for (warning,mut t,mut v) in &mut set.p1() {
         let f=&arena.foes[warning.0];
-        t.translation=positions[warning.0]+Vec3::Y*0.075;
+        t.translation=positions[warning.0]+Vec3::Y*0.075;t.scale=Vec3::new(f.reach(),1.,f.reach());
         *v=if !status.finished&&f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_)){Visibility::Visible}else{Visibility::Hidden};
     }
+    for mut v in &mut set.p3(){*v=if world.route.current==2{Visibility::Inherited}else{Visibility::Hidden};}
     if let Ok(hero)=player.single(){
         for (mut t,mut v) in &mut set.p2() {
             t.translation=hero.translation+Vec3::Y*0.09;

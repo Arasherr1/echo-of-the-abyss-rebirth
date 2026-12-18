@@ -14,12 +14,16 @@ impl Default for WorldState{
 #[derive(Component)] pub(crate) struct Secret;
 pub(crate) fn flow(
     keys:Res<ButtonInput<KeyCode>>,mut world:ResMut<WorldState>,mut run:ResMut<Run>,
-    arena:Res<Encounter>,mut status:ResMut<HudStatus>,mut player:Query<&mut Transform,With<Wanderer>>,
+    arena:Res<Encounter>,mut status:ResMut<HudStatus>,mut front:ResMut<crate::front::Front>,mut player:Query<&mut Transform,With<Wanderer>>,
 ){
     let Ok(mut hero)=player.single_mut()else{return;};
     let mut reset=false;
-    if keys.just_pressed(KeyCode::KeyN){*world=WorldState::default();reset=true;}
-    else if keys.just_pressed(KeyCode::KeyR){reset=true;}
+    if let Some(request)=front.request.take(){
+        *world=WorldState::default();
+        if request==crate::front::Request::Continue{if let Some(route)=&front.profile.checkpoint{world.route=route.clone();}}
+        reset=true;
+    }
+    else if keys.just_pressed(KeyCode::KeyR)&&!(status.finished&&run.0.health>0.){reset=true;}
     else if keys.just_pressed(KeyCode::KeyM)&&!status.finished{world.map_open=!world.map_open;return;}
     else if !status.finished&&!world.map_open{
         match world.route.advance(&run.0,arena.cleared(),hero.translation.x,hero.translation.z){

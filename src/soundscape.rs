@@ -21,7 +21,7 @@ fn cue(c:&mut Commands,clips:&Clips,index:usize,pos:Vec3,volume:f32){
     c.spawn((AudioPlayer::new(clips.effects[index].clone()),PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)).with_spatial(true),Transform::from_translation(pos),CueLife(2.0)));
 }
 pub(crate) fn update(
-    mut c:Commands,time:Res<Time>,i:Res<Immersion>,run:Res<Run>,world:Res<WorldState>,arena:Res<Encounter>,status:Res<HudStatus>,clips:Res<Clips>,
+    mut c:Commands,time:Res<Time>,i:Res<Immersion>,front:Res<crate::front::Front>,run:Res<Run>,world:Res<WorldState>,arena:Res<Encounter>,status:Res<HudStatus>,clips:Res<Clips>,
     hero:Query<&Transform,With<Wanderer>>,enemies:Query<(&Enemy,&Transform)>,
     mut ears:Query<&mut Transform,(With<Ears>,Without<Wanderer>,Without<Enemy>)>,
     mut score:Query<(&Score,&mut AudioSink)>,mut effects:Query<(Entity,&mut CueLife,Option<&mut SpatialAudioSink>)>,mut last:Local<Last>,
@@ -35,9 +35,9 @@ pub(crate) fn update(
     }
     if !i.story.started{return;}
     let region=world.route.current;let memory=world.route.secrets[region];let shrine=world.route.shrines[region];
-    let quiet=!i.story.playing()||world.map_open||status.finished;
+    let quiet=front.menu||!i.story.playing()||world.map_open||status.finished;
     let danger=arena.foes.iter().any(|f|f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_)));
-    let target=narrative::mix(run.0.realm,danger,quiet,i.music);
+    let target=narrative::mix(run.0.realm,danger,quiet,i.music).map(|v|v*front.profile.music_level as f32/100.);
     if !last.started{
         for (n,h)in clips.music.iter().enumerate(){c.spawn((Score(n),AudioPlayer::new(h.clone()),PlaybackSettings::LOOP.with_volume(Volume::Linear(0.))));}
     }
@@ -45,23 +45,24 @@ pub(crate) fn update(
     for (layer,mut sink)in &mut score{sink.set_volume(Volume::Linear(if i.music{last.gain[layer.0]}else{0.}));}
     let effect=arena.fighter.effect>0.;let dash=arena.fighter.dash>0.;let parry=arena.fighter.parry>0.;
     let reset=last.region!=region||!last.started||run.0.seals.iter().zip(last.seals).any(|(now,old)|!*now&&old);
-    if last.started&&i.sfx&&i.story.playing()&&!world.map_open{
-        if !reset&&last.realm!=Some(run.0.realm){cue(&mut c,&clips,0,p,0.46);}
-        if !reset&&run.0.seals.iter().zip(last.seals).any(|(now,old)|*now&&!old){cue(&mut c,&clips,1,p,0.5);}
-        if !reset&&memory&&!last.memory{cue(&mut c,&clips,2,p,0.5);}
-        if !reset&&shrine&&!last.shrine{cue(&mut c,&clips,3,p,0.45);}
-        if !reset&&run.0.health<last.health{cue(&mut c,&clips,4,p,0.42);}
-        if !quiet&&((effect&&!last.effect)||(dash&&!last.dash)){cue(&mut c,&clips,5,p,0.35);}
-        if !quiet&&parry&&!last.parry{cue(&mut c,&clips,6,p,0.3);}
-        if last.region!=region||status.finished&&!last.finished&&run.0.health>0.{cue(&mut c,&clips,9,p,0.45);}
+    if last.started&&i.sfx&&!front.menu&&i.story.playing()&&!world.map_open{
+        let gain=front.profile.effects_level as f32/100.;
+        if !reset&&last.realm!=Some(run.0.realm){cue(&mut c,&clips,0,p,0.46*gain);}
+        if !reset&&run.0.seals.iter().zip(last.seals).any(|(now,old)|*now&&!old){cue(&mut c,&clips,1,p,0.5*gain);}
+        if !reset&&memory&&!last.memory{cue(&mut c,&clips,2,p,0.5*gain);}
+        if !reset&&shrine&&!last.shrine{cue(&mut c,&clips,3,p,0.45*gain);}
+        if !reset&&run.0.health<last.health{cue(&mut c,&clips,4,p,0.42*gain);}
+        if !quiet&&((effect&&!last.effect)||(dash&&!last.dash)){cue(&mut c,&clips,5,p,0.35*gain);}
+        if !quiet&&parry&&!last.parry{cue(&mut c,&clips,6,p,0.3*gain);}
+        if last.region!=region||status.finished&&!last.finished&&run.0.health>0.{cue(&mut c,&clips,9,p,0.45*gain);}
         if !quiet{
             for (enemy,t)in &enemies{
                 let n=enemy.0;let f=&arena.foes[n];let tell=f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_));
-                if tell&&!last.tells[n]{cue(&mut c,&clips,7,t.translation,0.5);}
+                if tell&&!last.tells[n]{cue(&mut c,&clips,7,t.translation,0.5*gain);}
                 last.tells[n]=tell;
             }
             last.step=(last.step-dt).max(0.);
-            if !reset&&last.pos.map_or(false,|old|old.distance(p)>0.005&&old.distance(p)<1.)&&last.step==0.{cue(&mut c,&clips,8,p,0.18);last.step=0.34;}
+            if !reset&&last.pos.map_or(false,|old|old.distance(p)>0.005&&old.distance(p)<1.)&&last.step==0.{cue(&mut c,&clips,8,p,0.18*gain);last.step=0.34;}
         }
     }
     if quiet||reset{last.tells=[false;3];last.step=0.;}
