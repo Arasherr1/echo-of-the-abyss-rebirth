@@ -116,7 +116,7 @@ pub(crate) fn build(c: &mut Commands) {
             p.spawn((
                 Text::new("ECHO OF THE ABYSS / REBIRTH"),
                 TextFont {
-                    font_size: 16.,
+                    font_size: FontSize::Px(16.),
                     ..default()
                 },
                 TextColor(gold),
@@ -125,7 +125,7 @@ pub(crate) fn build(c: &mut Commands) {
                 StoryTitle,
                 Text::new(INTRO[0].0),
                 TextFont {
-                    font_size: 34.,
+                    font_size: FontSize::Px(34.),
                     ..default()
                 },
                 TextColor(ivory),
@@ -134,7 +134,7 @@ pub(crate) fn build(c: &mut Commands) {
                 StoryBody,
                 Text::new(INTRO[0].1),
                 TextFont {
-                    font_size: 22.,
+                    font_size: FontSize::Px(22.),
                     ..default()
                 },
                 TextColor(ivory),
@@ -143,7 +143,7 @@ pub(crate) fn build(c: &mut Commands) {
                 StoryHint,
                 Text::new("ENTER / tap right  Continue  |  ESC / tap left  Skip"),
                 TextFont {
-                    font_size: 15.,
+                    font_size: FontSize::Px(15.),
                     ..default()
                 },
                 TextColor(gold),
@@ -154,7 +154,7 @@ pub(crate) fn build(c: &mut Commands) {
         AudioHint,
         Text::new("F7 Music / F8 Effects / F9 Reduced motion"),
         TextFont {
-            font_size: 12.,
+            font_size: FontSize::Px(12.),
             ..default()
         },
         TextColor(ivory),

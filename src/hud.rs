@@ -53,7 +53,7 @@ pub fn build(c: &mut Commands) {
         p.spawn((
             Text::new("ECHO / REBIRTH"),
             TextFont {
-                font_size: 13.0,
+                font_size: FontSize::Px(13.0),
                 ..default()
             },
             TextColor(gold),
@@ -62,7 +62,7 @@ pub fn build(c: &mut Commands) {
             RegionLabel,
             Text::new("MOSSBOUND COURT"),
             TextFont {
-                font_size: 15.0,
+                font_size: FontSize::Px(15.0),
                 ..default()
             },
             TextColor(gold),
@@ -71,7 +71,7 @@ pub fn build(c: &mut Commands) {
             RealmLabel,
             Text::new("LIVING REALM"),
             TextFont {
-                font_size: 22.0,
+                font_size: FontSize::Px(22.0),
                 ..default()
             },
             TextColor(ivory),
@@ -80,7 +80,7 @@ pub fn build(c: &mut Commands) {
             EnergyLabel,
             Text::new("SOUL 100 / 100"),
             TextFont {
-                font_size: 14.0,
+                font_size: FontSize::Px(14.0),
                 ..default()
             },
             TextColor(ivory),
@@ -108,7 +108,7 @@ pub fn build(c: &mut Commands) {
             CombatLabel,
             Text::new("VITALITY 100 | STAMINA 100"),
             TextFont {
-                font_size: 14.0,
+                font_size: FontSize::Px(14.0),
                 ..default()
             },
             TextColor(ivory),
@@ -117,7 +117,7 @@ pub fn build(c: &mut Commands) {
             Objective,
             Text::new("SEALS 0 / 2"),
             TextFont {
-                font_size: 15.0,
+                font_size: FontSize::Px(15.0),
                 ..default()
             },
             TextColor(ivory),
@@ -125,8 +125,8 @@ pub fn build(c: &mut Commands) {
     });
     c.spawn((Node{position_type:PositionType::Absolute,bottom:Val::Px(20.0),left:Val::Px(20.0),padding:UiRect::all(Val::Px(10.0)),flex_direction:FlexDirection::Column,row_gap:Val::Px(4.0),..default()},BackgroundColor(dark)))
       .with_children(|p| {
-        p.spawn((Text::new("WASD Move  |  SPACE Realm  |  SHIFT Dash\nJ Light  |  L Heavy  |  K Parry  |  E Interact\nM Route  |  C Journal  |  R Retry  |  ESC Menu"),TextFont{font_size:14.0,..default()},TextColor(ivory)));
-        p.spawn((Notice,Text::new("Recover both seals and clear both realities."),TextFont{font_size:14.0,..default()},TextColor(gold)));
+        p.spawn((Text::new("WASD Move  |  SPACE Realm  |  SHIFT Dash\nJ Light  |  L Heavy  |  K Parry  |  E Interact\nM Route  |  C Journal  |  R Retry  |  ESC Menu"),TextFont{font_size: FontSize::Px(14.0),..default()},TextColor(ivory)));
+        p.spawn((Notice,Text::new("Recover both seals and clear both realities."),TextFont{font_size: FontSize::Px(14.0),..default()},TextColor(gold)));
       });
     c.spawn((
         Outcome,
@@ -147,7 +147,7 @@ pub fn build(c: &mut Commands) {
             OutcomeText,
             Text::new("THE GATE REMEMBERS\nJourney complete — press N for new journey"),
             TextFont {
-                font_size: 26.0,
+                font_size: FontSize::Px(26.0),
                 ..default()
             },
             TextColor(ivory),
@@ -171,7 +171,7 @@ pub fn build(c: &mut Commands) {
             RouteText,
             Text::new("ROUTE"),
             TextFont {
-                font_size: 16.,
+                font_size: FontSize::Px(16.),
                 ..default()
             },
             TextColor(ivory),

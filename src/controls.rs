@@ -254,7 +254,7 @@ fn block(c: &mut Commands, x: f32, y: f32, w: f32, h: f32, label: &str, index: u
         p.spawn((
             Text::new(label),
             TextFont {
-                font_size: 12.,
+                font_size: FontSize::Px(12.),
                 ..default()
             },
             TextColor(Color::srgb(0.91, 0.87, 0.77)),

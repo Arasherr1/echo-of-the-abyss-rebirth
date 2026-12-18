@@ -29,9 +29,17 @@ jobs:
       - run: cargo clippy --locked --all-targets
       - run: cargo test --locked --lib
       - run: cargo check --locked --all-targets
+  check-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          targets: wasm32-unknown-unknown
+      - run: git ls-files --error-unmatch Cargo.lock
       - run: cargo check --locked --target wasm32-unknown-unknown
   package-linux:
-    needs: [simulation, check]
+    needs: [simulation, check, check-wasm]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
@@ -54,6 +62,7 @@ jobs:
           name: echo-rebirth-vertical-slice-linux
           path: dist
       - run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers libasound2t64 libudev1 libxkbcommon-x11-0 libxkbcommon0 libxcb-xkb1
+      - run: bash -n scripts/launch-smoke.sh
       - name: Verify game state transitions and save/relaunch
         shell: bash
         run: |
