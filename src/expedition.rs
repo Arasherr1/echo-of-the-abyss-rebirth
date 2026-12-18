@@ -117,18 +117,9 @@ pub(crate) fn layout(
             t.translation.z = p.1;
         } else if let Some(w) = trim {
             let a = r.walls[realm_index(w.0)];
-            t.translation.x = a.x
-                + if a.width > a.depth {
-                    w.1 * a.width * 0.4
-                } else {
-                    0.
-                };
-            t.translation.z = a.z
-                + if a.depth >= a.width {
-                    w.1 * a.depth * 0.4
-                } else {
-                    0.
-                };
+            let (x, z) = a.trim_position(w.1);
+            t.translation.x = x;
+            t.translation.z = z;
         } else if let Some(b) = base {
             let p = r.seals[realm_index(b.0)];
             t.translation.x = p.0;
