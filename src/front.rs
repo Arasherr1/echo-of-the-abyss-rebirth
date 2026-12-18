@@ -1,12 +1,11 @@
 //! Title, pause, settings and checkpoint lifecycle.
 use crate::controls::{Command as Input, Controls};
 use crate::{
-    encounter::Encounter, expedition::WorldState, hud::HudStatus, immersion::Immersion, Run,
+    encounter::Encounter, expedition::WorldState, game_state::GameState, immersion::Immersion, Run,
     Wanderer,
 };
 use bevy::prelude::*;
 use echo_rebirth::{
-    narrative::Story,
     profile::{Lesson, Profile},
     simulation::Realm,
 };
@@ -83,13 +82,11 @@ fn store(s: &str) -> bool {
 pub(crate) enum Request {
     New,
     Continue,
+    Retry,
 }
 #[derive(Resource)]
 pub(crate) struct Front {
     pub profile: Profile,
-    pub menu: bool,
-    pub in_run: bool,
-    pub block: bool,
     pub request: Option<Request>,
     confirm: bool,
     pub lesson: Lesson,
@@ -100,24 +97,14 @@ pub(crate) struct Front {
 }
 impl Default for Front {
     fn default() -> Self {
-        let raw = load();
-        let parsed = raw.as_deref().and_then(Profile::decode);
-        let message = if raw.is_some() && parsed.is_none() {
-            "Invalid checkpoint ignored"
-        } else {
-            ""
-        };
-        let profile = parsed.unwrap_or_default();
+        let profile = Profile::default();
         let last = profile.clone();
         Self {
             profile,
-            menu: true,
-            in_run: false,
-            block: false,
             request: None,
             confirm: false,
             lesson: Lesson::default(),
-            message,
+            message: "",
             last,
             dirty: false,
             retry_in: 0.,
@@ -140,31 +127,33 @@ pub(crate) enum Choice {
     MusicLevel,
     EffectsLevel,
 }
-pub(crate) fn apply_initial(front: Res<Front>, mut i: ResMut<Immersion>) {
+pub(crate) fn apply_initial(mut front: ResMut<Front>, mut i: ResMut<Immersion>) {
+    let raw = load();
+    let parsed = raw.as_deref().and_then(Profile::decode);
+    if raw.is_some() && parsed.is_none() {
+        front.message = "Invalid checkpoint ignored";
+    }
+    front.profile = parsed.unwrap_or_default();
+    front.last = front.profile.clone();
     i.music = front.profile.music;
     i.sfx = front.profile.effects;
     i.reduced = front.profile.reduced;
+}
+pub(crate) fn reset_confirmation(mut front: ResMut<Front>) {
+    front.confirm = false;
 }
 pub(crate) fn input(
     keys: Res<Controls>,
     mut front: ResMut<Front>,
     mut i: ResMut<Immersion>,
-    world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
+    mut next: ResMut<NextState<GameState>>,
     buttons: Query<(&Choice, &Interaction), Changed<Interaction>>,
 ) {
-    front.block = false;
-    if !front.menu {
-        if i.story.playing()
-            && !world.map_open
-            && (keys.just_pressed(Input::Back) || keys.just_pressed(Input::Menu))
-        {
-            front.menu = true;
-            front.block = true;
-            front.confirm = false;
-        }
+    if !screen.get().menu_open() {
         return;
     }
+    let paused = *screen.get() == GameState::Paused;
     let click = buttons.iter().find_map(|(choice, interaction)| {
         if *interaction == Interaction::Pressed {
             Some(*choice)
@@ -191,38 +180,31 @@ pub(crate) fn input(
             None
         }
     });
-    if keys.just_pressed(Input::Back) && front.in_run && !status.finished {
-        front.menu = false;
-        front.block = true;
+    if keys.just_pressed(Input::Back) && paused {
+        next.set(GameState::Playing);
         front.confirm = false;
         return;
     }
     match choice {
         Some(Choice::New) => {
-            if (front.profile.checkpoint.is_some() || front.in_run) && !front.confirm {
+            if (front.profile.checkpoint.is_some() || paused) && !front.confirm {
                 front.confirm = true;
                 front.message = "Choose New Journey again to replace the checkpoint";
                 return;
             }
             front.request = Some(Request::New);
-            front.in_run = true;
-            front.menu = false;
-            front.block = true;
             front.confirm = false;
             front.lesson = Lesson::default();
-            i.story = Story::default();
+            i.page = 0;
+            next.set(GameState::Intro);
         }
         Some(Choice::Continue) => {
-            if front.in_run && !status.finished {
-                front.menu = false;
-                front.block = true;
+            if paused {
+                next.set(GameState::Playing);
             } else if front.profile.checkpoint.is_some() {
                 front.request = Some(Request::Continue);
-                front.in_run = true;
-                front.menu = false;
-                front.block = true;
                 front.lesson.step = 5;
-                i.story.skip();
+                next.set(GameState::Playing);
             } else {
                 front.message = "No checkpoint yet. Choose New Journey.";
             }
@@ -245,14 +227,13 @@ pub(crate) fn save(
     time: Res<Time>,
     i: Res<Immersion>,
     world: Res<WorldState>,
-    run: Res<Run>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
 ) {
     front.profile.music = i.music;
     front.profile.effects = i.sfx;
     front.profile.reduced = i.reduced;
-    if front.in_run && i.story.started && front.request.is_none() && !world.dirty {
-        let desired = if status.finished && run.0.health > 0. {
+    if screen.get().has_expedition() && front.request.is_none() && !world.dirty {
+        let desired = if *screen.get() == GameState::Victory {
             None
         } else {
             Some(&world.route)
@@ -390,14 +371,14 @@ pub(crate) fn ui(
     front: Res<Front>,
     i: Res<Immersion>,
     world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     mut panels: Query<&mut Visibility, (With<Menu>, Without<Hint>)>,
     mut hints: Query<&mut Visibility, (With<Hint>, Without<Menu>)>,
     mut labels: Query<(&mut Text, Option<&Choice>, Option<&MenuLine>, Option<&Hint>)>,
     mut buttons: Query<(&Choice, &Interaction, &mut BackgroundColor), With<Button>>,
 ) {
     for mut v in &mut panels {
-        *v = if front.menu {
+        *v = if screen.get().menu_open() {
             Visibility::Visible
         } else {
             Visibility::Hidden
@@ -405,10 +386,7 @@ pub(crate) fn ui(
     }
     let hint = front.lesson.hint();
     for mut v in &mut hints {
-        *v = if !front.menu
-            && i.story.playing()
-            && !world.map_open
-            && !status.finished
+        *v = if *screen.get() == GameState::Playing
             && world.route.current == 0
             && hint.is_some()
         {
@@ -444,7 +422,7 @@ pub(crate) fn ui(
                     }
                 }
                 Choice::Continue => {
-                    if front.in_run && !status.finished {
+                    if *screen.get() == GameState::Paused {
                         "2  Resume".into()
                     } else if let Some(p) = &front.profile.checkpoint {
                         format!("2  Continue — {}", p.region().name)
@@ -468,7 +446,10 @@ pub(crate) fn ui(
         }
     }
     for (c, interaction, mut bg) in &mut buttons {
-        bg.0 = if *c == Choice::Continue && !front.in_run && front.profile.checkpoint.is_none() {
+        bg.0 = if *c == Choice::Continue
+            && *screen.get() != GameState::Paused
+            && front.profile.checkpoint.is_none()
+        {
             Color::srgb(0.07, 0.09, 0.11)
         } else if *interaction == Interaction::Hovered || *interaction == Interaction::Pressed {
             Color::srgb(0.24, 0.27, 0.28)
@@ -485,17 +466,14 @@ pub(crate) fn lesson(
     cast: bool,
     parry: bool,
 ) {
-    if !front.menu {
-        front.lesson.observe(moved, shifted, dashed, cast, parry);
-    }
+    front.lesson.observe(moved, shifted, dashed, cast, parry);
 }
 pub(crate) fn training(
     mut front: ResMut<Front>,
-    i: Res<Immersion>,
+    screen: Res<State<GameState>>,
     world: Res<WorldState>,
     run: Res<Run>,
     arena: Res<Encounter>,
-    status: Res<HudStatus>,
     hero: Query<&Transform, With<Wanderer>>,
     mut prior: Local<Option<(Vec3, Realm)>>,
 ) {
@@ -510,11 +488,8 @@ pub(crate) fn training(
         )
     });
     *prior = Some((p, run.0.realm));
-    if !i.story.playing()
-        || world.map_open
-        || status.finished
+    if *screen.get() != GameState::Playing
         || world.route.current != 0
-        || front.block
         || front.request.is_some()
     {
         return;

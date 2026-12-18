@@ -2,7 +2,7 @@
 use crate::controls::{Command as Input, Controls};
 use crate::expedition::WorldState;
 use crate::hud::HudStatus;
-use crate::{blocked, RealmWall, Run, Wanderer};
+use crate::{blocked, game_state::GameState, RealmWall, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
     combat::{Action, Fighter, Foe, Impact, Kind, Phase},
@@ -153,14 +153,10 @@ pub(crate) fn update(
     mut run: ResMut<Run>,
     mut arena: ResMut<Encounter>,
     mut status: ResMut<HudStatus>,
-    world: Res<WorldState>,
     player: Query<&Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
     mut enemies: Query<(&Enemy, &mut Transform), (Without<Wanderer>, Without<RealmWall>)>,
 ) {
-    if status.finished || world.map_open {
-        return;
-    }
     let Ok(hero) = player.single() else {
         return;
     };
@@ -251,7 +247,6 @@ pub(crate) fn update(
             }
             status.notice_left = 1.0;
             if run.0.health <= 0. {
-                status.finished = true;
                 break;
             }
         }
@@ -260,7 +255,7 @@ pub(crate) fn update(
 pub(crate) fn visuals(
     run: Res<Run>,
     arena: Res<Encounter>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     world: Res<WorldState>,
     player: Query<&Transform, With<Wanderer>>,
     mut set: ParamSet<(
@@ -284,7 +279,7 @@ pub(crate) fn visuals(
         let f = &arena.foes[warning.0];
         t.translation = positions[warning.0] + Vec3::Y * 0.075;
         t.scale = Vec3::new(f.reach(), 1., f.reach());
-        *v = if !status.finished
+        *v = if !screen.get().is_outcome()
             && f.alive()
             && f.realm == run.0.realm
             && matches!(f.phase, Phase::Tell(_))
@@ -304,7 +299,7 @@ pub(crate) fn visuals(
     if let Ok(hero) = player.single() {
         for (mut t, mut v) in &mut set.p2() {
             t.translation = hero.translation + Vec3::Y * 0.09;
-            *v = if !status.finished
+            *v = if !screen.get().is_outcome()
                 && (arena.fighter.effect > 0.
                     || arena.fighter.parry > 0.
                     || arena.fighter.dash > 0.)
