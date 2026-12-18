@@ -1,8 +1,16 @@
 # Echo of the Abyss: Rebirth
+Genesis 0.1 — Rust / Bevy 0.16.1. Original dual-realm prototype remains separate.
 
-A Rust/Bevy rebuild of a dual-realm dark fantasy action roguelite. The original browser prototype remains separate.
+This is an initial greybox foundation, not a finished game. It contains a 3D arena viewed from above, realm-dependent barriers, two seals and a gate. Soul Combat adds an initial encounter with three realm-bound foes, light/heavy echoes, a three-hit combo, dash, parry, stamina and defeat/restart. The art pass adds procedural cathedral scenery, a masked Wanderer, realm-specific ornaments, a backed HUD, gate completion and restart.
 
-## Status
-Genesis (0.1) foundation in development. The goal is a small, playable 2.5D prototype before expanding the world. No production release yet.
+## Run locally
+Install stable Rust and Linux native dependencies if applicable (libasound2-dev, libudev-dev, pkg-config, libx11-dev, libxi-dev, libxcursor-dev, libxrandr-dev).
+```sh
+cargo run
+cargo test
+rustup target add wasm32-unknown-unknown
+cargo check --target wasm32-unknown-unknown
+```
+WASD/arrows move; Space switches realms; Shift dashes; J light echo; L heavy echo; K parry; R restarts. Activate both seals by walking near them in the matching reality and clear the encounter to open the gate.
 
-Two worlds. One broken soul.
+The engine is deliberately pinned to a known API baseline. Upgrade only with validation. Browser deployment, mobile controls and localization are separate milestones. See docs/DESIGN.md and docs/VISUAL_SYSTEM.md. Graphics remain procedural prototype assets pending actual render review.
