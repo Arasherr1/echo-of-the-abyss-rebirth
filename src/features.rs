@@ -290,10 +290,8 @@ mod tests {
             );
         app.world_mut()
             .spawn((crate::Wanderer, Transform::default()));
-        app.world_mut().spawn((
-            encounter::Enemy(1),
-            Transform::from_xyz(0., 0., 1.),
-        ));
+        app.world_mut()
+            .spawn((encounter::Enemy(1), Transform::from_xyz(0., 0., 1.)));
         app
     }
 
@@ -355,7 +353,12 @@ mod tests {
         combat_frame(
             &mut app,
             0,
-            &[Command::Light, Command::Parry, Command::Dash, Command::Heavy],
+            &[
+                Command::Light,
+                Command::Parry,
+                Command::Dash,
+                Command::Heavy,
+            ],
             Vec2::ZERO,
         );
         let fighter = &app.world().resource::<encounter::Encounter>().fighter;

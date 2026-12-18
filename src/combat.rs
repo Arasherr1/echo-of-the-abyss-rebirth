@@ -422,7 +422,13 @@ mod tests {
         let mut f = Fighter::default();
         for damage in [20., 20., 32.] {
             assert_eq!(f.resolve_input(Some(Action::Light)), Some(Action::Light));
-            assert_eq!(f.tick(0.1), Some(Strike { damage, heavy: false }));
+            assert_eq!(
+                f.tick(0.1),
+                Some(Strike {
+                    damage,
+                    heavy: false
+                })
+            );
             assert_eq!(f.tick(0.2), None);
         }
         f.tick(1.);

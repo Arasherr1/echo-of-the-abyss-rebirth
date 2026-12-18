@@ -288,15 +288,16 @@ pub(crate) fn motion(
             });
         }
         if part.index == 6 || part.index == 7 {
-            tr.rotation = Quat::from_rotation_z(if arena.fighter.attack_phase() == AttackPhase::Windup {
-                -0.28
-            } else if arena.fighter.attack_phase() == AttackPhase::Active {
-                0.36
-            } else if arena.fighter.parry > 0. {
-                0.22
-            } else {
-                0.
-            });
+            tr.rotation =
+                Quat::from_rotation_z(if arena.fighter.attack_phase() == AttackPhase::Windup {
+                    -0.28
+                } else if arena.fighter.attack_phase() == AttackPhase::Active {
+                    0.36
+                } else if arena.fighter.parry > 0. {
+                    0.22
+                } else {
+                    0.
+                });
         }
         if part.index >= 8 {
             tr.translation.z += if moving {
