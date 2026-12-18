@@ -1,15 +1,28 @@
-//! Explicit frame ordering across feature plugins.
+//! Ordered gameplay substeps and once-per-frame presentation.
 use crate::{art, controls, encounter, expedition, front, game_state, hud, immersion, soundscape};
-use bevy::prelude::*;
+use bevy::{ecs::schedule::ScheduleLabel, prelude::*};
+use echo_rebirth::timing::FramePlan;
+use game_state::GameState;
+
+/// A short gameplay substep. Render, audio, HUD and save systems stay in Update.
+#[derive(ScheduleLabel, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct GameplayStep;
+
+#[derive(Resource, Default)]
+pub(crate) struct GameplayDt(pub(crate) f32);
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) enum Frame {
+pub(crate) enum Step {
     Flow,
     Reset,
     Layout,
     Act,
     Interact,
-    Outcome,
+}
+
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Frame {
+    Simulate,
     WorldVisuals,
     CombatVisuals,
     Hud,
@@ -23,39 +36,56 @@ pub(crate) struct FramePlugin;
 
 impl Plugin for FramePlugin {
     fn build(&self, app: &mut App) {
-        app.configure_sets(
-            Update,
-            (
-                Frame::Flow,
-                Frame::Reset,
-                Frame::Layout,
-                Frame::Act,
-                Frame::Interact,
-                Frame::Outcome,
-                Frame::WorldVisuals,
-                Frame::CombatVisuals,
-                Frame::Hud,
-                Frame::Audio,
-                Frame::Persistence,
-                Frame::Menus,
-                Frame::Touch,
+        app.init_resource::<GameplayDt>()
+            .init_schedule(GameplayStep)
+            .configure_sets(
+                GameplayStep,
+                (
+                    Step::Flow,
+                    Step::Reset,
+                    Step::Layout,
+                    Step::Act,
+                    Step::Interact,
+                )
+                    .chain(),
             )
-                .chain(),
-        )
-        .configure_sets(
-            Update,
-            (
-                Frame::Flow,
-                Frame::Reset,
-                Frame::Layout,
-                Frame::Act,
-                Frame::Interact,
+            .configure_sets(GameplayStep, Step::Act.run_if(game_state::can_act))
+            .configure_sets(GameplayStep, Step::Interact.run_if(game_state::can_act))
+            .configure_sets(
+                Update,
+                (
+                    Frame::Simulate,
+                    Frame::WorldVisuals,
+                    Frame::CombatVisuals,
+                    Frame::Hud,
+                    Frame::Audio,
+                    Frame::Persistence,
+                    Frame::Menus,
+                    Frame::Touch,
+                )
+                    .chain(),
             )
-                .run_if(in_state(game_state::GameState::Playing)),
-        )
-        .configure_sets(Update, Frame::Act.run_if(game_state::can_act))
-        .configure_sets(Update, Frame::Interact.run_if(game_state::can_act))
-        .add_systems(Update, game_state::resolve_outcome.in_set(Frame::Outcome));
+            .add_systems(Update, run_gameplay.in_set(Frame::Simulate));
+    }
+}
+
+/// Apply the input edges once, preserve held movement over catch-up substeps,
+/// and stop immediately when the expedition reaches a terminal screen.
+fn run_gameplay(world: &mut World) {
+    if *world.resource::<State<GameState>>().get() != GameState::Playing {
+        return;
+    }
+    let plan = FramePlan::new(world.resource::<Time>().delta_secs());
+    for index in 0..plan.steps {
+        if *world.resource::<State<GameState>>().get() != GameState::Playing {
+            break;
+        }
+        if index > 0 {
+            world.resource_mut::<controls::Controls>().clear_edges();
+        }
+        world.resource_mut::<GameplayDt>().0 = plan.step_dt;
+        world.run_schedule(GameplayStep);
+        game_state::resolve_outcome(world);
     }
 }
 
@@ -65,13 +95,13 @@ impl Plugin for WorldPlugin {
         app.init_resource::<crate::Run>()
             .init_resource::<expedition::WorldState>()
             .add_systems(Startup, crate::setup_world)
-            .add_systems(Update, expedition::flow.in_set(Frame::Flow))
-            .add_systems(Update, expedition::layout.in_set(Frame::Layout))
+            .add_systems(GameplayStep, expedition::flow.in_set(Step::Flow))
+            .add_systems(GameplayStep, expedition::layout.in_set(Step::Layout))
             .add_systems(
-                Update,
+                GameplayStep,
                 (crate::seals, expedition::interact)
                     .chain()
-                    .in_set(Frame::Interact),
+                    .in_set(Step::Interact),
             )
             .add_systems(
                 Update,
@@ -87,12 +117,12 @@ impl Plugin for CombatPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<encounter::Encounter>()
             .add_systems(Startup, crate::setup_combat)
-            .add_systems(Update, encounter::reset.in_set(Frame::Reset))
+            .add_systems(GameplayStep, encounter::reset.in_set(Step::Reset))
             .add_systems(
-                Update,
+                GameplayStep,
                 (crate::movement, crate::shift, encounter::update)
                     .chain()
-                    .in_set(Frame::Act),
+                    .in_set(Step::Act),
             )
             .add_systems(Update, encounter::visuals.in_set(Frame::CombatVisuals));
     }
@@ -149,5 +179,168 @@ impl Plugin for InputPlugin {
                     .after(bevy::ui::UiSystems::Focus),
             )
             .add_systems(Update, controls::visibility.in_set(Frame::Touch));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::controls::{Command, Controls};
+    use bevy::state::app::StatesPlugin;
+    use std::time::Duration;
+
+    #[derive(Resource, Default)]
+    struct Trace {
+        deltas: Vec<f32>,
+        movements: Vec<Vec2>,
+        light_edges: usize,
+        dash_edges: usize,
+        presentations: usize,
+    }
+
+    fn trace_step(time: Res<GameplayDt>, input: Res<Controls>, mut trace: ResMut<Trace>) {
+        trace.deltas.push(time.0);
+        trace.movements.push(input.movement);
+        trace.light_edges += usize::from(input.just_pressed(Command::Light));
+        trace.dash_edges += usize::from(input.just_pressed(Command::Dash));
+    }
+
+    fn app() -> App {
+        let mut app = App::new();
+        app.add_plugins(StatesPlugin)
+            .init_state::<GameState>()
+            .init_resource::<Time>()
+            .init_resource::<crate::Run>()
+            .init_resource::<expedition::WorldState>()
+            .init_resource::<Controls>()
+            .init_resource::<Trace>()
+            .add_plugins(FramePlugin)
+            .add_systems(GameplayStep, trace_step.in_set(Step::Act))
+            .add_systems(
+                Update,
+                (|mut trace: ResMut<Trace>| trace.presentations += 1).in_set(Frame::WorldVisuals),
+            );
+        app.update();
+        *app.world_mut().resource_mut::<Trace>() = Trace::default();
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Playing);
+        app
+    }
+
+    fn advance(app: &mut App, millis: u64) {
+        app.world_mut()
+            .resource_mut::<Time>()
+            .advance_by(Duration::from_millis(millis));
+        app.update();
+    }
+
+    #[test]
+    fn catch_up_preserves_movement_delivers_edges_once_and_presents_once() {
+        let mut app = app();
+        {
+            let mut input = app.world_mut().resource_mut::<Controls>();
+            input.movement = Vec2::new(0.5, -0.25);
+            input.edge(Command::Light);
+            input.edge(Command::Dash);
+        }
+        advance(&mut app, 120);
+        let trace = app.world().resource::<Trace>();
+        assert_eq!(trace.deltas.len(), 3);
+        assert!((trace.deltas.iter().sum::<f32>() - 0.12).abs() < 1e-6);
+        assert_eq!(trace.movements, vec![Vec2::new(0.5, -0.25); 3]);
+        assert_eq!(trace.light_edges, 1);
+        assert_eq!(trace.dash_edges, 1);
+        assert_eq!(trace.presentations, 1);
+    }
+
+    #[test]
+    fn real_movement_uses_substep_time_and_keeps_dash_at_full_speed() {
+        let mut app = app();
+        app.init_resource::<encounter::Encounter>()
+            .add_systems(GameplayStep, crate::movement.in_set(Step::Act));
+        let hero = app
+            .world_mut()
+            .spawn((crate::Wanderer, Transform::from_xyz(0.0, 0.0, 4.0)))
+            .id();
+        app.world_mut().resource_mut::<Controls>().movement = Vec2::new(0.5, 0.0);
+        advance(&mut app, 120);
+        let x = app.world().get::<Transform>(hero).unwrap().translation.x;
+        assert!((x - 0.24).abs() < 1e-5);
+
+        app.world_mut()
+            .resource_mut::<Controls>()
+            .edge(Command::Dash);
+        advance(&mut app, 120);
+        let x = app.world().get::<Transform>(hero).unwrap().translation.x;
+        assert!((x - 1.44).abs() < 1e-5);
+    }
+
+    #[test]
+    fn pause_does_not_simulate_and_resume_does_not_replay_elapsed_time() {
+        let mut app = app();
+        advance(&mut app, 10);
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Paused);
+        advance(&mut app, 200);
+        assert_eq!(app.world().resource::<Trace>().deltas.len(), 1);
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Playing);
+        advance(&mut app, 10);
+        let trace = app.world().resource::<Trace>();
+        assert_eq!(trace.deltas.len(), 2);
+        assert!((trace.deltas.iter().sum::<f32>() - 0.02).abs() < 1e-6);
+        assert_eq!(trace.presentations, 3);
+    }
+
+    #[test]
+    fn zero_time_frame_still_routes_one_gameplay_edge() {
+        let mut app = app();
+        app.world_mut()
+            .resource_mut::<Controls>()
+            .edge(Command::Light);
+        advance(&mut app, 0);
+        let trace = app.world().resource::<Trace>();
+        assert_eq!(trace.deltas, vec![0.0]);
+        assert_eq!(trace.light_edges, 1);
+    }
+
+    #[test]
+    fn defeat_stops_remaining_substeps_before_presentation() {
+        let mut app = app();
+        app.add_systems(
+            GameplayStep,
+            (|mut run: ResMut<crate::Run>| run.0.health = 0.0).in_set(Step::Interact),
+        );
+        advance(&mut app, 200);
+        let trace = app.world().resource::<Trace>();
+        assert_eq!(trace.deltas.len(), 1);
+        assert_eq!(trace.presentations, 1);
+        assert_eq!(
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Defeat
+        );
+    }
+
+    #[test]
+    fn victory_stops_remaining_substeps_before_presentation() {
+        let mut app = app();
+        app.add_systems(
+            GameplayStep,
+            (|mut world: ResMut<expedition::WorldState>| {
+                world.route.completed.fill(true);
+            })
+            .in_set(Step::Interact),
+        );
+        advance(&mut app, 200);
+        let trace = app.world().resource::<Trace>();
+        assert_eq!(trace.deltas.len(), 1);
+        assert_eq!(trace.presentations, 1);
+        assert_eq!(
+            *app.world().resource::<State<GameState>>().get(),
+            GameState::Victory
+        );
     }
 }

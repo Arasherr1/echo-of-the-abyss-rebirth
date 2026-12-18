@@ -13,12 +13,13 @@ mod soundscape;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::combat::Action;
 use echo_rebirth::config::{
-    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT, OPEN_GATE_NORTH_LIMIT,
+    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, OPEN_GATE_NORTH_LIMIT,
 };
 use echo_rebirth::simulation::{walking_delta, Journey, Realm};
 use echo_rebirth::world::Region;
 use encounter::Encounter;
 use expedition::WorldState;
+use features::GameplayDt;
 use game_state::GameStatePlugin;
 use hud::HudStatus;
 
@@ -96,13 +97,13 @@ fn blocked(p: Vec3, realm: Realm, region: &Region) -> bool {
 
 fn movement(
     keys: Res<Controls>,
-    time: Res<Time>,
+    time: Res<GameplayDt>,
     mut run: ResMut<Run>,
     mut arena: ResMut<Encounter>,
     mut player: Query<&mut Transform, With<Wanderer>>,
     world: Res<WorldState>,
 ) {
-    let dt = time.delta_secs().min(MAX_FRAME_DT);
+    let dt = time.0;
     run.0.tick(dt);
     arena.fighter.tick(dt);
     let Ok(mut t) = player.single_mut() else {
