@@ -27,6 +27,6 @@ class Helpers(unittest.TestCase):
             dest = package(binary, Path(d), True)
             with ZipFile(dest) as archive:
                 self.assertEqual(archive.read(binary.name), b"sample")
-                self.assertEqual(set(archive.namelist()), {binary.name, "README.md"})
+                self.assertEqual(set(archive.namelist()), {binary.name, "README.md", "FONT-LICENSE.txt"})
             self.assertEqual(dest.with_suffix(".zip.sha256").read_text().split()[0],
                              hashlib.sha256(dest.read_bytes()).hexdigest())

@@ -1,8 +1,8 @@
 //! Title, pause, settings and checkpoint lifecycle.
 use crate::controls::{Command as Input, Controls};
 use crate::{
-    encounter::Encounter, expedition::WorldState, game_state::GameState, immersion::Immersion, Run,
-    Wanderer,
+    encounter::Encounter, expedition::WorldState, game_state::GameState, immersion::Immersion,
+    theme, Run, Wanderer,
 };
 use bevy::prelude::*;
 use echo_rebirth::{
@@ -115,6 +115,8 @@ impl Default for Front {
 pub(crate) struct Menu;
 #[derive(Component)]
 pub(crate) struct MenuLine;
+#[derive(Component)]
+pub(crate) struct MenuHeading;
 #[derive(Component)]
 pub(crate) struct Hint;
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -264,8 +266,8 @@ pub(crate) fn save(
     }
 }
 pub(crate) fn build(c: &mut Commands) {
-    let ivory = Color::srgb(0.91, 0.87, 0.77);
-    let gold = Color::srgb(0.77, 0.65, 0.45);
+    let ivory = theme::IVORY;
+    let gold = theme::GOLD;
     c.spawn((
         Menu,
         GlobalZIndex(30),
@@ -279,69 +281,83 @@ pub(crate) fn build(c: &mut Commands) {
             justify_content: JustifyContent::Center,
             ..default()
         },
-        BackgroundColor(Color::srgb(0.035, 0.047, 0.071)),
+        BackgroundColor(Color::srgba(0.025, 0.045, 0.052, 0.94)),
     ))
     .with_children(|p| {
         p.spawn(Node {
             width: Val::Percent(88.),
-            max_width: Val::Px(590.),
+            max_width: Val::Px(490.),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(7.),
-            padding: UiRect::all(Val::Px(16.)),
+            padding: UiRect::all(Val::Px(20.)),
             ..default()
         })
         .with_children(|p| {
             p.spawn((
-                Text::new("ECHO OF THE ABYSS"),
+                MenuHeading,
+                theme::DisplayFont,
+                Text::new("Echo of the Abyss"),
                 TextFont {
-                    font_size: 36.,
+                    font_size: 38.,
                     ..default()
                 },
                 TextColor(ivory),
             ));
             p.spawn((
-                Text::new("R E B I R T H  /  VERTICAL SLICE"),
+                Text::new("REBIRTH"),
                 TextFont {
                     font_size: 15.,
                     ..default()
                 },
                 TextColor(gold),
             ));
-            for (choice, label) in [
-                (Choice::New, "1  New Journey"),
-                (Choice::Continue, "2  Continue / Resume"),
-                (Choice::Music, "F7  Music"),
-                (Choice::Effects, "F8  Sound Effects"),
-                (Choice::Motion, "F9  Reduced Motion"),
-                (Choice::MusicLevel, "3  Music Level"),
-                (Choice::EffectsLevel, "4  Effects Level"),
-            ] {
-                p.spawn((
-                    choice,
-                    Button,
-                    Node {
-                        min_height: Val::Px(40.),
-                        padding: UiRect::axes(Val::Px(14.), Val::Px(8.)),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    },
-                    BackgroundColor(Color::srgb(0.11, 0.15, 0.18)),
-                ))
-                .with_children(|p| {
+            p.spawn(Node {
+                display: Display::Grid,
+                grid_template_columns: RepeatedGridTrack::fr(2, 1.0),
+                column_gap: Val::Px(7.),
+                row_gap: Val::Px(7.),
+                ..default()
+            })
+            .with_children(|p| {
+                for (choice, label, full) in [
+                    (Choice::New, "1  New Journey", true),
+                    (Choice::Continue, "2  Continue / Resume", true),
+                    (Choice::Music, "F7  Music", false),
+                    (Choice::Effects, "F8  Sound Effects", false),
+                    (Choice::MusicLevel, "3  Music Level", false),
+                    (Choice::EffectsLevel, "4  Effects Level", false),
+                    (Choice::Motion, "F9  Reduced Motion", true),
+                ] {
                     p.spawn((
                         choice,
-                        Text::new(label),
-                        TextFont {
-                            font_size: 17.,
+                        Button,
+                        Node {
+                            min_height: Val::Px(44.),
+                            grid_column: GridPlacement::span(if full { 2 } else { 1 }),
+                            padding: UiRect::axes(Val::Px(10.), Val::Px(7.)),
+                            border: UiRect::all(Val::Px(1.)),
+                            align_items: AlignItems::Center,
                             ..default()
                         },
-                        TextColor(ivory),
-                    ));
-                });
-            }
+                        BorderColor::all(theme::LINE),
+                        BackgroundColor(theme::INK),
+                    ))
+                    .with_children(|p| {
+                        p.spawn((
+                            choice,
+                            Text::new(label),
+                            TextFont {
+                                font_size: 16.,
+                                ..default()
+                            },
+                            TextColor(ivory),
+                        ));
+                    });
+                }
+            });
             p.spawn((
                 MenuLine,
-                Text::new("Two worlds. One broken soul."),
+                Text::new(""),
                 TextFont {
                     font_size: 14.,
                     ..default()
@@ -363,10 +379,11 @@ pub(crate) fn build(c: &mut Commands) {
             position_type: PositionType::Absolute,
             top: Val::Px(16.),
             right: Val::Px(16.),
+            max_width: Val::Percent(40.),
             padding: UiRect::all(Val::Px(10.)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.035, 0.047, 0.071, 0.94)),
+        BackgroundColor(theme::PANEL),
         Visibility::Hidden,
     ));
 }
@@ -377,7 +394,13 @@ pub(crate) fn ui(
     screen: Res<State<GameState>>,
     mut panels: Query<&mut Visibility, (With<Menu>, Without<Hint>)>,
     mut hints: Query<&mut Visibility, (With<Hint>, Without<Menu>)>,
-    mut labels: Query<(&mut Text, Option<&Choice>, Option<&MenuLine>, Option<&Hint>)>,
+    mut labels: Query<(
+        &mut Text,
+        Option<&Choice>,
+        Option<&MenuLine>,
+        Option<&Hint>,
+        Option<&MenuHeading>,
+    )>,
     mut buttons: Query<(&Choice, &Interaction, &mut BackgroundColor), With<Button>>,
 ) {
     for mut v in &mut panels {
@@ -395,10 +418,16 @@ pub(crate) fn ui(
             Visibility::Hidden
         };
     }
-    for (mut t, c, line, h) in &mut labels {
-        let s = if h.is_some() {
+    for (mut t, c, line, h, heading) in &mut labels {
+        let s = if heading.is_some() {
+            if *screen.get() == GameState::Paused {
+                "Journey paused".into()
+            } else {
+                "Echo of the Abyss".into()
+            }
+        } else if h.is_some() {
             format!(
-                "LEARN {} / 5\n{}",
+                "Practice {} / 5\n{}",
                 front.lesson.step.min(5),
                 hint.unwrap_or("")
             )
@@ -450,11 +479,14 @@ pub(crate) fn ui(
             && *screen.get() != GameState::Paused
             && front.profile.checkpoint.is_none()
         {
-            Color::srgb(0.07, 0.09, 0.11)
+            theme::INK
         } else if *interaction == Interaction::Hovered || *interaction == Interaction::Pressed {
-            Color::srgb(0.24, 0.27, 0.28)
+            Color::srgb(0.24, 0.31, 0.30)
+        } else if *c == Choice::New || *c == Choice::Continue && *screen.get() == GameState::Paused
+        {
+            Color::srgb(0.28, 0.21, 0.12)
         } else {
-            Color::srgb(0.11, 0.15, 0.18)
+            Color::srgb(0.10, 0.14, 0.15)
         };
     }
 }

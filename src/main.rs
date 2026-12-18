@@ -14,6 +14,7 @@ mod immersion;
 #[cfg(target_os = "linux")]
 mod qa;
 mod soundscape;
+mod theme;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::battle::Shift;
 use echo_rebirth::combat::Action;
@@ -61,7 +62,8 @@ fn main() {
             features::AudioPlugin,
             features::FrontPlugin,
             features::InputPlugin,
-        ));
+        ))
+        .add_systems(PostStartup, theme::apply_fonts);
     #[cfg(target_os = "linux")]
     qa::enable(&mut app);
     app.run();
@@ -221,7 +223,7 @@ fn presentation(
         };
     }
     for (light, mut point) in &mut lights {
-        let target = if light.0 == run.0.realm { 4500.0 } else { 0.0 };
+        let target = if light.0 == run.0.realm { 18000.0 } else { 0.0 };
         let k = if immersion.reduced {
             1.0
         } else {
@@ -230,8 +232,8 @@ fn presentation(
         point.intensity += (target - point.intensity) * k;
     }
     clear.0 = match run.0.realm {
-        Realm::Living => Color::srgb(0.035, 0.07, 0.08),
-        Realm::Hollow => Color::srgb(0.07, 0.035, 0.10),
+        Realm::Living => Color::srgb(0.037, 0.065, 0.059),
+        Realm::Hollow => Color::srgb(0.059, 0.035, 0.092),
     };
 }
 

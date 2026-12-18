@@ -101,3 +101,38 @@ playthrough. The rendered smoke covers the menu, opening region and a
 checkpoint fixture; hardware frame times, audible cues, visual quality
 during boss combat, WASM browser execution and physical gamepad/touch
 input still require separate playtests.
+
+## Phase 3B — Mossbound Court presentation slice
+
+Art direction: oxidized bronze and slate, rust-red cloth, pale masks,
+green living vegetation and violet fractured stone. The environment
+has a stepped foundation, ceremonial aisle, segmented bell arch,
+realm-specific perimeter vegetation/ruins, sculpted seal/sanctuary
+assemblies, and a fitted orthographic camera. Region geometry still
+comes from echo-core (including wall dimensions and seal coordinates).
+No decorative prop adds collision or changes progression. This is
+original low-poly mesh art, not imported or final authored GLB assets.
+
+The Wanderer, Sentinel/King and Wraith now have distinct mesh silhouettes.
+Weapon, cloak, foot, and enemy poses respond to simulation state.
+Radial enemy warning rings use the actual enemy reach; they still do
+not override wall occlusion checks. Reduced motion suppresses decorative
+bobbing and gait but keeps semantic poses and warning markers.
+
+The HUD has separate numeric vitality, soul and stamina meters, a realm
+name and shape label, current action/combination state and progress.
+The keyboard legend hides under overlays and during touch play.
+The menu groups settings in two columns with 44 px minimum targets,
+retaining all existing input bindings and checkpoint confirmation.
+DejaVu Sans and Serif subsets are embedded with their license to remove
+missing English punctuation glyphs. This does not add RTL/localization.
+The same master WAVs generated offline now ship embedded; see
+assets/audio/README.md. Python remains strictly outside the runtime.
+
+New native smoke coverage measures actual meter fill values, menu button
+bounds and the combat HUD bounds in the observer, captures 1280x720
+and 960x540 views, and exercises a real heavy attack key. Screenshots
+still require manual inspection. This is not a hardware-performance
+benchmark, a browser/device test or a listening test. Regions two/three
+retain their simpler region-specific scenery even though they benefit
+from shared characters, court architecture, lighting and interface.
