@@ -1,6 +1,8 @@
 //! Narrative UI and presentation motion. Gameplay pauses while reading.
 use crate::controls::{Command as Input, Controls};
-use crate::{encounter::Encounter, expedition::WorldState, game_state::GameState, Run, Wanderer};
+use crate::{
+    encounter::Encounter, expedition::WorldState, game_state::GameState, theme, Run, Wanderer,
+};
 use bevy::prelude::*;
 use echo_rebirth::{
     combat::AttackPhase,
@@ -107,8 +109,8 @@ pub(crate) struct Mote {
     pub phase: f32,
 }
 pub(crate) fn build(c: &mut Commands) {
-    let ivory = Color::srgb(0.91, 0.87, 0.77);
-    let gold = Color::srgb(0.77, 0.65, 0.45);
+    let ivory = theme::IVORY;
+    let gold = theme::GOLD;
     c.spawn((
         StoryPanel,
         GlobalZIndex(20),
@@ -122,7 +124,7 @@ pub(crate) fn build(c: &mut Commands) {
             justify_content: JustifyContent::Center,
             ..default()
         },
-        BackgroundColor(Color::srgba(0.035, 0.047, 0.071, 0.97)),
+        BackgroundColor(Color::srgba(0.03, 0.05, 0.06, 0.96)),
     ))
     .with_children(|p| {
         p.spawn(Node {
@@ -144,6 +146,7 @@ pub(crate) fn build(c: &mut Commands) {
             ));
             p.spawn((
                 StoryTitle,
+                theme::DisplayFont,
                 Text::new(INTRO[0].0),
                 TextFont {
                     font_size: 34.,
@@ -173,6 +176,7 @@ pub(crate) fn build(c: &mut Commands) {
     });
     c.spawn((
         AudioHint,
+        Visibility::Hidden,
         Text::new("F7 Music / F8 Effects / F9 Reduced motion"),
         TextFont {
             font_size: 12.,
@@ -182,18 +186,23 @@ pub(crate) fn build(c: &mut Commands) {
         Node {
             position_type: PositionType::Absolute,
             right: Val::Px(20.),
-            bottom: Val::Px(20.),
+            bottom: Val::Px(12.),
+            max_width: Val::Percent(45.),
             padding: UiRect::all(Val::Px(9.)),
             ..default()
         },
-        BackgroundColor(Color::srgb(0.035, 0.047, 0.071)),
+        BackgroundColor(theme::PANEL),
     ));
 }
 pub(crate) fn text(
     i: Res<Immersion>,
     screen: Res<State<GameState>>,
     world: Res<WorldState>,
-    mut panel: Query<&mut Visibility, With<StoryPanel>>,
+    time: Res<Time>,
+    mut panel: Query<&mut Visibility, (With<StoryPanel>, Without<AudioHint>)>,
+    mut audio_panel: Query<&mut Visibility, (With<AudioHint>, Without<StoryPanel>)>,
+    mut last: Local<Option<(bool, bool, bool)>>,
+    mut toast: Local<f32>,
     mut labels: Query<(
         &mut Text,
         Option<&StoryTitle>,
@@ -202,6 +211,19 @@ pub(crate) fn text(
         Option<&AudioHint>,
     )>,
 ) {
+    let settings = (i.music, i.sfx, i.reduced);
+    if last.is_some_and(|last| last != settings) && *screen.get() == GameState::Playing {
+        *toast = 2.5;
+    }
+    *last = Some(settings);
+    *toast = (*toast - time.delta_secs()).max(0.);
+    for mut v in &mut audio_panel {
+        *v = if *toast > 0. && *screen.get() == GameState::Playing {
+            Visibility::Visible
+        } else {
+            Visibility::Hidden
+        };
+    }
     for mut v in &mut panel {
         *v = if matches!(*screen.get(), GameState::Intro | GameState::Journal) {
             Visibility::Visible

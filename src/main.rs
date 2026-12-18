@@ -14,6 +14,7 @@ mod immersion;
 #[cfg(target_os = "linux")]
 mod qa;
 mod soundscape;
+mod theme;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::battle::Shift;
 use echo_rebirth::combat::Action;
@@ -61,7 +62,8 @@ fn main() {
             features::AudioPlugin,
             features::FrontPlugin,
             features::InputPlugin,
-        ));
+        ))
+        .add_systems(PostStartup, theme::apply_fonts);
     #[cfg(target_os = "linux")]
     qa::enable(&mut app);
     app.run();
