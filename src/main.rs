@@ -292,7 +292,6 @@ fn presentation(
     };
 }
 
-
 /// Opt-in state evidence for the Linux integration smoke. No gameplay mutation.
 fn smoke_trace(
     front: Res<front::Front>,
@@ -307,7 +306,11 @@ fn smoke_trace(
         return;
     }
     let screen = if front.menu {
-        if front.in_run { "pause" } else { "title" }
+        if front.in_run {
+            "pause"
+        } else {
+            "title"
+        }
     } else if !immersion.story.started {
         "prologue"
     } else if status.finished {
