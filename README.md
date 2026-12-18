@@ -36,7 +36,7 @@ Awaken both seals in their matching realities (respect the region-specific seal 
 
 - Three sequential regions: Mossbound Court, Drowned Cloister, Veil Observatory; region-specific realm walls, ordered seals, hidden memories, one-use sanctuaries.
 - Soul Combat: light/heavy echoes, a three-hit combo, dash, parry, stamina, realm-bound Sentinel and Wraith enemies, defeat/retry, and three health phases of the Hollow King.
-- Procedural cathedral scenery, masked Wanderer, realm-specific lamps and shapes, original synthesized ambient layers and spatial cues, skippable prologue, memory journal, and discovery-dependent ending.
+- Original sculpted low-poly court, masked Wanderer, realm-specific materials and landmarks, embedded original mastered ambient layers and spatial cues, skippable prologue, memory journal, and discovery-dependent ending.
 - Title and pause screens, an optional action tutorial, New Journey replacement confirmation, Continue, reduced motion, and independent audio settings.
 - Versioned REBIRTH1 profile in native per-user storage (or browser localStorage when run on WASM). Continue restores the saved region entry and discoveries/sanctuary flags, not exact combat state or position. New Journey replaces the checkpoint after the prologue. Victory clears the checkpoint.
 
@@ -59,7 +59,7 @@ Keep Bevy pinned while stabilizing the current slice. Review the [runtime gates 
 
 The root game defaults to Rust and Bevy. Cargo builds the game and dependency-free
 `crates/echo-core` by default. The desktop extension is opt-in even with
-`cargo test --locked --workspace`. No interpreter, wheel, generated audio or model is
+`cargo test --locked --workspace`. No interpreter, wheel, contributor-generated audio or model is
 needed to build, run or package the game. Python tooling has a [separate workflow](.github/workflows/python.yml).
 
 From the repository root use Rust 1.100.1 and **CPython 3.12.16** on desktop.
@@ -88,9 +88,9 @@ The notebook reruns the simulation in memory. For a quick check use `--count 10`
   at compile time. Validate with `python tools/data.py --check` and
   `cargo test --locked --workspace`.
 - Run `python tools/audio.py` to generate and verify 13 mono 22.05 kHz PCM16
-  WAVs. To audition on desktop run
+  WAVs. The tracked masters in assets/audio are embedded in the game (no Python at build or play time). To audition replacements on desktop run
   `ECHO_AUDIO_DIR=assets/generated/audio cargo run --locked -p echo-rebirth`.
-  Missing or mismatched files fall back to synthesized cues.
+  Missing or mismatched override files fall back to the bundled masters.
 - Optionally run `blender -b --factory-startup --python-exit-code 1 --python tools/shrine.py`
   in Blender 4.3.2 to export `assets/generated/models/shrine.glb`.
   Use `cargo check --locked -p echo-rebirth --features gltf` to check loader support.

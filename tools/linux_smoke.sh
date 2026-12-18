@@ -98,6 +98,7 @@ has_visible_content() {
 }
 capture() {
     local file="$evidence/$1.png"
+    await_match 'meters=1 ui_fit=1 '
     # Visibility is reported by the ECS before the render thread presents.
     # On a cold software renderer the window can still contain a blank frame.
     # Allow it to present, but never pass on a uniform screenshot.
@@ -128,7 +129,7 @@ expect_profile() {
 }
 gameplay() {
     # Capture only gameplay fields, independent of menu messages and settings.
-    latest | awk '{for(i=1;i<=NF;i++) if($i ~ /^(region|realm|x|z|hp|energy|stamina|foes|foe_state|recovery|dash|parry|lesson)=/) printf "%s ", $i}'
+    latest | awk '{for(i=1;i<=NF;i++) if($i ~ /^(region|realm|x|z|hp|energy|stamina|foes|foe_state|recovery|dash|parry|attack|lesson)=/) printf "%s ", $i}'
 }
 freeze() {
     local before after
@@ -149,6 +150,11 @@ custom="REBIRTH1|0|0|1|80|90|0,0,0"
 # Fresh process: lack of checkpoint, actual prologue and skip, real gameplay.
 launch fresh
 capture title
+xdotool windowsize --sync "$window" 960 540
+await_match 'viewport=960x540 '
+capture compact-title
+xdotool windowsize --sync "$window" 1280 720
+await_match 'viewport=1280x720 '
 press 2
 await_match 'message="No checkpoint yet. Choose New Journey."'
 screen Title
@@ -174,6 +180,20 @@ press space
 await_match "region=0 realm=Hollow"
 await_match "lesson=2"
 capture hollow
+# Actual heavy attack input. Read the semantic attack phase from the
+# observer rather than requiring a screenshot at a sub-frame timing.
+start_line=$(wc -l < "$log")
+press l
+for _ in $(seq 1 80); do
+    ensure_alive
+    if tail -n "+$((start_line+1))" "$log" | grep -E 'ECHO_QA .*attack=(Windup|Active|Recovery) ' >/dev/null; then
+        break
+    fi
+    sleep .05
+done
+tail -n "+$((start_line+1))" "$log" | grep -E 'ECHO_QA .*attack=(Windup|Active|Recovery) ' > "$evidence/combat-trace.txt"
+test -s "$evidence/combat-trace.txt"
+capture combat
 press Escape
 screen Paused
 freeze
@@ -213,6 +233,9 @@ screen Playing
 await_match "region=0 realm=Living"
 await_match "lesson=5"
 capture continue
+xdotool windowsize --sync "$window" 960 540
+await_match 'viewport=960x540 '
+capture compact-arena
 stop
 
 # Documented test fixture for a checkpoint in the second region, with a

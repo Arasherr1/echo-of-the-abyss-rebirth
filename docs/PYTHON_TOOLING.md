@@ -45,7 +45,7 @@ The log helper accepts local UTF-8 JSONL, one record per fight. Human playtests 
 
 Use win, loss or timeout. The optional seed identifies a simulated trial. The analyzer groups by scenario and policy. Use the [README commands](../README.md#optional-python-development-tools) to regenerate the reports.
 
-The WAV tool renders the original Rust motifs, applies a 20 Hz high-pass, 5 ms edge fades and -3 dBFS sample-peak normalization. Check levels by ear before adopting masters. Blender exports a self-contained glTF 2.0 binary in metres, Y-up, with six meshes and three materials. The optional loader uses the [Bevy 0.17.3 bevy_gltf feature](https://docs.rs/bevy/0.17.3/bevy/#features). Generated files are ignored and excluded from the default package.
+The WAV tool renders the original Rust motifs, applies a 20 Hz high-pass, 5 ms edge fades and -3 dBFS sample-peak normalization. Check levels by ear before adopting masters. Blender exports a self-contained glTF 2.0 binary in metres, Y-up, with six meshes and three materials. The optional loader uses the [Bevy 0.17.3 bevy_gltf feature](https://docs.rs/bevy/0.17.3/bevy/#features). The working output directory assets/generated is ignored. The bundled audio masters under assets/audio are tracked and embedded in the game; optional generated GLB models remain outside the default package. See assets/audio/README.md for the regeneration and audition procedure.
 
 ## Path 2 · Embedded scripting assessment
 
