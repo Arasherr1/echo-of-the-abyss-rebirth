@@ -1,0 +1,70 @@
+//! Native/WASM Bevy audio adapter; original synthesized cues.
+use bevy::{prelude::*,audio::{AudioSink,AudioSinkPlayback,SpatialAudioSink,SpatialListener,Volume,PlaybackSettings}};
+use crate::{Run,Wanderer,encounter::{Encounter,Enemy},expedition::WorldState,hud::HudStatus,immersion::Immersion};
+use echo_rebirth::{combat::Phase,narrative::{self,Sound},simulation::Realm};
+#[derive(Resource)]pub(crate) struct Clips{music:[Handle<AudioSource>;3],effects:[Handle<AudioSource>;10]}
+#[derive(Component)]pub(crate) struct Score(usize);
+#[derive(Component)]pub(crate) struct CueLife(f32);
+#[derive(Component)]pub(crate) struct Ears;
+pub(crate) fn setup(mut c:Commands,mut assets:ResMut<Assets<AudioSource>>){
+    let mut load=|s|assets.add(AudioSource{bytes:narrative::wav(s).into()});
+    let music=[Sound::Living,Sound::Hollow,Sound::Tension].map(&mut load);
+    let effects=[Sound::Shift,Sound::Seal,Sound::Memory,Sound::Shrine,Sound::Hit,Sound::Echo,Sound::Parry,Sound::Warning,Sound::Step,Sound::Gate].map(&mut load);
+    c.insert_resource(Clips{music,effects});
+    c.spawn((Ears,SpatialListener::new(0.8),Transform::default()));
+}
+#[derive(Default)]pub(crate) struct Last{
+    started:bool,realm:Option<Realm>,region:usize,seals:[bool;2],memory:bool,shrine:bool,health:f32,remaining:usize,
+    effect:bool,dash:bool,parry:bool,finished:bool,tells:[bool;3],pos:Option<Vec3>,step:f32,gain:[f32;3],
+}
+fn cue(c:&mut Commands,clips:&Clips,index:usize,pos:Vec3,volume:f32){
+    c.spawn((AudioPlayer::new(clips.effects[index].clone()),PlaybackSettings::DESPAWN.with_volume(Volume::Linear(volume)).with_spatial(true),Transform::from_translation(pos),CueLife(2.0)));
+}
+pub(crate) fn update(
+    mut c:Commands,time:Res<Time>,i:Res<Immersion>,run:Res<Run>,world:Res<WorldState>,arena:Res<Encounter>,status:Res<HudStatus>,clips:Res<Clips>,
+    hero:Query<&Transform,With<Wanderer>>,enemies:Query<(&Enemy,&Transform)>,
+    mut ears:Query<&mut Transform,(With<Ears>,Without<Wanderer>,Without<Enemy>)>,
+    mut score:Query<(&Score,&mut AudioSink)>,mut effects:Query<(Entity,&mut CueLife,Option<&mut SpatialAudioSink>)>,mut last:Local<Last>,
+){
+    let Ok(h)=hero.single()else{return;};let p=h.translation;let dt=time.delta_secs().min(0.1);
+    for mut ear in &mut ears{ear.translation=p;}
+    // Also remove cues on machines without an audio device, and mute active effects immediately.
+    for (e,mut life,sink)in &mut effects{
+        life.0-=dt;if !i.sfx{if let Some(mut s)=sink{s.set_volume(Volume::Linear(0.));}}
+        if life.0<=0.{c.entity(e).despawn();}
+    }
+    if !i.story.started{return;}
+    let region=world.route.current;let memory=world.route.secrets[region];let shrine=world.route.shrines[region];
+    let quiet=!i.story.playing()||world.map_open||status.finished;
+    let danger=arena.foes.iter().any(|f|f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_)));
+    let target=narrative::mix(run.0.realm,danger,quiet,i.music);
+    if !last.started{
+        for (n,h)in clips.music.iter().enumerate(){c.spawn((Score(n),AudioPlayer::new(h.clone()),PlaybackSettings::LOOP.with_volume(Volume::Linear(0.))));}
+    }
+    for n in 0..3{last.gain[n]+=(target[n]-last.gain[n])*(dt*3.).min(1.);}
+    for (layer,mut sink)in &mut score{sink.set_volume(Volume::Linear(if i.music{last.gain[layer.0]}else{0.}));}
+    let effect=arena.fighter.effect>0.;let dash=arena.fighter.dash>0.;let parry=arena.fighter.parry>0.;
+    let reset=last.region!=region||!last.started||run.0.seals.iter().zip(last.seals).any(|(now,old)|!*now&&old);
+    if last.started&&i.sfx&&i.story.playing()&&!world.map_open{
+        if !reset&&last.realm!=Some(run.0.realm){cue(&mut c,&clips,0,p,0.46);}
+        if !reset&&run.0.seals.iter().zip(last.seals).any(|(now,old)|*now&&!old){cue(&mut c,&clips,1,p,0.5);}
+        if !reset&&memory&&!last.memory{cue(&mut c,&clips,2,p,0.5);}
+        if !reset&&shrine&&!last.shrine{cue(&mut c,&clips,3,p,0.45);}
+        if !reset&&run.0.health<last.health{cue(&mut c,&clips,4,p,0.42);}
+        if !quiet&&((effect&&!last.effect)||(dash&&!last.dash)){cue(&mut c,&clips,5,p,0.35);}
+        if !quiet&&parry&&!last.parry{cue(&mut c,&clips,6,p,0.3);}
+        if last.region!=region||status.finished&&!last.finished&&run.0.health>0.{cue(&mut c,&clips,9,p,0.45);}
+        if !quiet{
+            for (enemy,t)in &enemies{
+                let n=enemy.0;let f=&arena.foes[n];let tell=f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_));
+                if tell&&!last.tells[n]{cue(&mut c,&clips,7,t.translation,0.5);}
+                last.tells[n]=tell;
+            }
+            last.step=(last.step-dt).max(0.);
+            if !reset&&last.pos.map_or(false,|old|old.distance(p)>0.005&&old.distance(p)<1.)&&last.step==0.{cue(&mut c,&clips,8,p,0.18);last.step=0.34;}
+        }
+    }
+    if quiet||reset{last.tells=[false;3];last.step=0.;}
+    last.started=true;last.realm=Some(run.0.realm);last.region=region;last.memory=memory;last.shrine=shrine;last.health=run.0.health;last.remaining=arena.remaining();last.seals=run.0.seals;
+    last.effect=effect;last.dash=dash;last.parry=parry;last.finished=status.finished;last.pos=Some(p);
+}

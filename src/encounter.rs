@@ -26,7 +26,7 @@ impl Encounter {
     pub fn cleared(&self)->bool {self.remaining()==0}
 }
 #[derive(Component)]
-pub(crate) struct Enemy(usize);
+pub(crate) struct Enemy(pub(crate) usize);
 #[derive(Component)]
 pub(crate) struct Warning(usize);
 #[derive(Component)]

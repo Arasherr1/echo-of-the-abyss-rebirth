@@ -3,6 +3,8 @@ mod art;
 mod hud;
 mod encounter;
 mod expedition;
+mod immersion;
+mod soundscape;
 use expedition::WorldState;
 use encounter::Encounter;
 use echo_rebirth::combat::Action;
@@ -34,6 +36,7 @@ fn main() {
         .init_resource::<HudStatus>()
         .init_resource::<Encounter>()
         .init_resource::<WorldState>()
+        .init_resource::<immersion::Immersion>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Genesis".into(),
@@ -42,8 +45,8 @@ fn main() {
             }),
             ..default()
         }))
-        .add_systems(Startup, setup)
-        .add_systems(Update, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact, presentation, expedition::visibility, art::animate, encounter::visuals, hud::refresh).chain())
+        .add_systems(Startup, (setup, soundscape::setup))
+        .add_systems(Update, (immersion::input, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact).chain().run_if(immersion::playing), presentation, expedition::visibility, art::animate, encounter::visuals, immersion::motion, hud::refresh, immersion::text, soundscape::update).chain())
         .run();
 }
 
@@ -54,6 +57,7 @@ fn setup(
 ) {
     art::build(&mut commands, &mut meshes, &mut materials);
     hud::build(&mut commands);
+    immersion::build(&mut commands);
     encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 
@@ -139,6 +143,8 @@ fn seals(
 
 fn presentation(
     run: Res<Run>,
+    time: Res<Time>,
+    immersion: Res<immersion::Immersion>,
     arena: Res<Encounter>,
     mut sets: ParamSet<(
         Query<(&RealmWall, &mut Visibility)>,
@@ -163,7 +169,9 @@ fn presentation(
         *vis = if decor.0 == run.0.realm { Visibility::Visible } else { Visibility::Hidden };
     }
     for (light, mut point) in &mut lights {
-        point.intensity = if light.0 == run.0.realm { 4500.0 } else { 0.0 };
+        let target=if light.0==run.0.realm{4500.0}else{0.0};
+        let k=if immersion.reduced{1.0}else{(time.delta_secs()*5.0).min(1.0)};
+        point.intensity+=(target-point.intensity)*k;
     }
     clear.0 = match run.0.realm {
         Realm::Living => Color::srgb(0.035, 0.07, 0.08),
