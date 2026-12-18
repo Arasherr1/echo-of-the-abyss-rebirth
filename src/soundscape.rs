@@ -28,10 +28,26 @@ pub(crate) struct Score(usize);
 pub(crate) struct CueLife(f32);
 #[derive(Component)]
 pub(crate) struct Ears;
+// Desktop audition only. Accept the exact PCM layout and duration of the
+// source motif, so missing or incompatible masters retain the original cue.
+fn clip(sound: Sound) -> Vec<u8> {
+    let original = narrative::wav(sound);
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
+    if let Some(dir) = std::env::var_os("ECHO_AUDIO_DIR") {
+        let path = std::path::PathBuf::from(dir).join(format!("{sound:?}.wav"));
+        if let Ok(bytes) = std::fs::read(&path) {
+            if bytes.len() == original.len() && bytes[..44] == original[..44] {
+                return bytes;
+            }
+        }
+        warn!("Using synthesized audio for {}", path.display());
+    }
+    original
+}
 pub(crate) fn setup(mut c: Commands, mut assets: ResMut<Assets<AudioSource>>) {
     let mut load = |s| {
         assets.add(AudioSource {
-            bytes: narrative::wav(s).into(),
+            bytes: clip(s).into(),
         })
     };
     let music = [Sound::Living, Sound::Hollow, Sound::Tension].map(&mut load);

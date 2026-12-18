@@ -2,7 +2,7 @@
 use crate::config::MAX_STAMINA;
 use crate::simulation::Realm;
 
-const BUFFER_SECONDS: f32 = 0.18;
+use crate::tables as data;
 const TIME_EPSILON: f32 = 0.000_001;
 
 fn decay(timer: f32, dt: f32) -> f32 {
@@ -30,14 +30,14 @@ pub struct AttackTiming {
 }
 impl AttackTiming {
     pub const LIGHT: Self = Self {
-        windup: 0.10,
-        active: 0.07,
-        recovery: 0.12,
+        windup: data::LIGHT_WINDUP,
+        active: data::LIGHT_ACTIVE,
+        recovery: data::LIGHT_RECOVERY,
     };
     pub const HEAVY: Self = Self {
-        windup: 0.26,
-        active: 0.10,
-        recovery: 0.34,
+        windup: data::HEAVY_WINDUP,
+        active: data::HEAVY_ACTIVE,
+        recovery: data::HEAVY_RECOVERY,
     };
 
     pub fn total(self) -> f32 {
@@ -149,7 +149,7 @@ impl Fighter {
                 b.remaining = decay(b.remaining, dt);
             }
         }
-        self.stamina = (self.stamina + 22. * dt).min(MAX_STAMINA);
+        self.stamina = (self.stamina + data::REGEN * dt).min(MAX_STAMINA);
         for timer in [
             &mut self.dash,
             &mut self.parry,
@@ -185,7 +185,7 @@ impl Fighter {
         if let Some(action) = fresh {
             self.buffer = Some(BufferedAction {
                 action,
-                remaining: BUFFER_SECONDS,
+                remaining: data::BUFFER,
             });
         }
         if self.recovery > 0. || self.dash > 0. {
@@ -197,10 +197,10 @@ impl Fighter {
 
     fn start(&mut self, action: Action) -> bool {
         let (cost, recovery) = match action {
-            Action::Light => (8., AttackTiming::LIGHT.total()),
-            Action::Heavy => (22., AttackTiming::HEAVY.total()),
-            Action::Dash => (20., 0.38),
-            Action::Parry => (12., 0.52),
+            Action::Light => (data::LIGHT_COST, AttackTiming::LIGHT.total()),
+            Action::Heavy => (data::HEAVY_COST, AttackTiming::HEAVY.total()),
+            Action::Dash => (data::DASH_COST, 0.38),
+            Action::Parry => (data::PARRY_COST, 0.52),
         };
         if self.stamina < cost {
             return false;
@@ -214,7 +214,11 @@ impl Fighter {
                 self.attack = Some(Attack {
                     timing: AttackTiming::LIGHT,
                     strike: Strike {
-                        damage: if self.combo == 3 { 32. } else { 20. },
+                        damage: if self.combo == 3 {
+                            data::FINISHER_DAMAGE
+                        } else {
+                            data::LIGHT_DAMAGE
+                        },
                         heavy: false,
                     },
                     elapsed: 0.,
@@ -226,7 +230,7 @@ impl Fighter {
                 self.attack = Some(Attack {
                     timing: AttackTiming::HEAVY,
                     strike: Strike {
-                        damage: 42.,
+                        damage: data::HEAVY_DAMAGE,
                         heavy: true,
                     },
                     elapsed: 0.,
@@ -264,12 +268,15 @@ pub enum Kind {
     HollowKing,
 }
 impl Kind {
-    pub const fn max_hp(self) -> f32 {
+    const fn row(self) -> usize {
         match self {
-            Self::Sentinel => 85.,
-            Self::Wraith => 52.,
-            Self::HollowKing => 220.,
+            Self::Sentinel => 0,
+            Self::Wraith => 1,
+            Self::HollowKing => 2,
         }
+    }
+    pub const fn max_hp(self) -> f32 {
+        data::ENEMIES[self.row()][0]
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -318,26 +325,22 @@ impl Foe {
             self.realm
         }
     }
-    pub fn speed(&self) -> f32 {
-        match self.kind {
-            Kind::Sentinel => 1.65,
-            Kind::Wraith => 2.55,
-            Kind::HollowKing => 1.5 + 0.35 * self.stage() as f32,
+    fn stat(&self, column: usize) -> f32 {
+        let base = data::ENEMIES[self.kind.row()][column];
+        if self.kind == Kind::HollowKing {
+            base + data::KING_DELTA[column - 1] * self.stage() as f32
+        } else {
+            base
         }
+    }
+    pub fn speed(&self) -> f32 {
+        self.stat(1)
     }
     pub fn reach(&self) -> f32 {
-        if self.kind == Kind::HollowKing {
-            1.75 + 0.15 * self.stage() as f32
-        } else {
-            1.45
-        }
+        self.stat(2)
     }
     pub fn damage(&self) -> f32 {
-        match self.kind {
-            Kind::Sentinel => 18.,
-            Kind::Wraith => 11.,
-            Kind::HollowKing => 15. + 4. * self.stage() as f32,
-        }
+        self.stat(3)
     }
     pub fn hit(&mut self, damage: f32, heavy: bool) {
         let guarded =
@@ -352,17 +355,9 @@ impl Foe {
         }
         let dt = dt.max(0.);
         self.phase = match self.phase {
-            Phase::Approach if nearby => Phase::Tell(match self.kind {
-                Kind::Sentinel => 0.78,
-                Kind::Wraith => 0.52,
-                Kind::HollowKing => 1.05 - 0.15 * self.stage() as f32,
-            }),
+            Phase::Approach if nearby => Phase::Tell(self.stat(4)),
             Phase::Tell(t) if t <= dt => {
-                self.phase = Phase::Recover(if self.kind == Kind::HollowKing {
-                    1.35 - 0.15 * self.stage() as f32
-                } else {
-                    0.9
-                });
+                self.phase = Phase::Recover(self.stat(5));
                 return nearby;
             }
             Phase::Tell(t) => Phase::Tell(t - dt),

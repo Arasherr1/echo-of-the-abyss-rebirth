@@ -96,89 +96,51 @@ impl Region {
     }
 }
 
-pub const REGIONS: [Region; COUNT] = [
+pub const REGIONS: [Region; COUNT] = [region(0), region(1), region(2)];
+
+const fn region(i: usize) -> Region {
+    use crate::tables::*;
+    let [name, lore] = TEXT[i];
+    let [a, b] = WALLS[i];
+    let [first, second, secret, shrine] = SITES[i];
+    let [order, f0, f1, f2] = ROSTER[i];
+    let [p0, p1, p2] = SPAWNS[i];
     Region {
-        name: "Mossbound Court",
-        lore: "Roots remember the names that stone forgot.",
-        walls: [
-            Wall {
-                x: -3.,
-                z: 0.,
-                width: 0.5,
-                depth: 4.,
-            },
-            Wall {
-                x: 3.,
-                z: 0.,
-                width: 0.5,
-                depth: 4.,
-            },
-        ],
-        seals: [(-6., -3.), (6., -3.)],
-        foes: [
-            FoeSpawn::new(Realm::Living, Kind::Sentinel, -5., 1.),
-            FoeSpawn::new(Realm::Living, Kind::Wraith, 5., -1.),
-            FoeSpawn::new(Realm::Hollow, Kind::Wraith, 5., 2.5),
-        ],
-        first: None,
-        secret: (-3., 0.),
-        shrine: (0., 5.4),
-    },
-    Region {
-        name: "Drowned Cloister",
-        lore: "The tide left a chapel beneath the silence.",
-        walls: [
-            Wall {
-                x: 0.,
-                z: 0.,
-                width: 5.0,
-                depth: 0.55,
-            },
-            Wall {
-                x: 2.8,
-                z: -2.5,
-                width: 0.5,
-                depth: 3.5,
-            },
-        ],
-        seals: [(-5., -3.5), (5.6, -3.5)],
-        foes: [
-            FoeSpawn::new(Realm::Living, Kind::Sentinel, -5., 1.),
-            FoeSpawn::new(Realm::Living, Kind::Wraith, 5., 1.),
-            FoeSpawn::new(Realm::Hollow, Kind::Wraith, -5., -2.),
-        ],
-        first: Some(Realm::Hollow),
-        secret: (0., 0.),
-        shrine: (-1.8, 5.4),
-    },
-    Region {
-        name: "Veil Observatory",
-        lore: "The stars are holes in a world that once was whole.",
-        walls: [
-            Wall {
-                x: -3.8,
-                z: -1.5,
-                width: 0.55,
-                depth: 4.5,
-            },
-            Wall {
-                x: 2.5,
-                z: 1.0,
-                width: 4.5,
-                depth: 0.55,
-            },
-        ],
-        seals: [(5.6, -3.5), (-6., -3.5)],
-        foes: [
-            FoeSpawn::new(Realm::Living, Kind::HollowKing, -5., 2.),
-            FoeSpawn::new(Realm::Living, Kind::Wraith, 5., -1.),
-            FoeSpawn::new(Realm::Hollow, Kind::Wraith, 5., -2.8),
-        ],
-        first: Some(Realm::Living),
-        secret: (-3.8, -1.5),
-        shrine: (1.8, 5.4),
-    },
-];
+        name,
+        lore,
+        walls: [wall(a), wall(b)],
+        seals: [point(first), point(second)],
+        first: match order {
+            0 => None,
+            1 => Some(Realm::Living),
+            2 => Some(Realm::Hollow),
+            _ => panic!("invalid seal order"),
+        },
+        secret: point(secret),
+        shrine: point(shrine),
+        foes: [spawn(f0, p0), spawn(f1, p1), spawn(f2, p2)],
+    }
+}
+const fn wall([x, z, width, depth]: [f32; 4]) -> Wall {
+    assert!(width > 0. && depth > 0.);
+    Wall { x, z, width, depth }
+}
+const fn point([x, z]: [f32; 2]) -> (f32, f32) {
+    (x, z)
+}
+const fn spawn(code: u8, [x, z]: [f32; 2]) -> FoeSpawn {
+    let realm = match code / 3 {
+        0 => Realm::Living,
+        1 => Realm::Hollow,
+        _ => panic!("invalid realm"),
+    };
+    let kind = match code % 3 {
+        0 => Kind::Sentinel,
+        1 => Kind::Wraith,
+        _ => Kind::HollowKing,
+    };
+    FoeSpawn::new(realm, kind, x, z)
+}
 #[derive(Default, Clone, Debug, PartialEq, Eq)]
 pub struct Expedition {
     pub current: usize,

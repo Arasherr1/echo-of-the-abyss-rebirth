@@ -11,11 +11,10 @@ mod hud;
 mod immersion;
 mod soundscape;
 use art::{RealmDecor, RealmLight};
+use echo_rebirth::battle::Shift;
 use echo_rebirth::combat::Action;
-use echo_rebirth::config::{
-    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, OPEN_GATE_NORTH_LIMIT,
-};
-use echo_rebirth::simulation::{walking_delta, Journey, Realm};
+use echo_rebirth::simulation::{Journey, Realm};
+#[cfg(test)]
 use echo_rebirth::world::Region;
 use encounter::Encounter;
 use expedition::WorldState;
@@ -91,6 +90,7 @@ fn setup_controls(mut commands: Commands) {
     controls::build(&mut commands);
 }
 
+#[cfg(test)]
 fn blocked(p: Vec3, realm: Realm, region: &Region) -> bool {
     region.blocked(realm, p.x, p.z)
 }
@@ -103,18 +103,12 @@ fn movement(
     mut player: Query<&mut Transform, With<Wanderer>>,
     world: Res<WorldState>,
 ) {
-    let dt = time.0;
-    run.0.tick(dt);
-    arena.advance_fighter(dt);
     let Ok(mut t) = player.single_mut() else {
         return;
     };
-    let d = Vec3::new(keys.movement.x, 0., keys.movement.y);
-    let forward = if d.length_squared() > 0. {
-        d.normalize_or_zero()
-    } else {
-        t.rotation * Vec3::Z
-    };
+    let facing = t.rotation * Vec3::Z;
+    arena.player = (t.translation.x, t.translation.z);
+    arena.facing = (facing.x, facing.z);
     // All combat edges share one slot. Simultaneous edges use a stable order.
     let fresh = [
         (Input::Dash, Action::Dash),
@@ -124,37 +118,17 @@ fn movement(
     ]
     .into_iter()
     .find_map(|(input, action)| keys.just_pressed(input).then_some(action));
-    arena.route_action(fresh, run.0.realm, forward);
-    let step = if arena.fighter.dash > 0. {
-        arena.dash_direction * 10.0 * dt
-    } else {
-        let (x, z) = walking_delta(run.0.realm, (d.x, d.z), dt);
-        Vec3::new(x, 0., z)
-    };
-    if let Some(aim) = arena.committed_forward() {
-        t.rotation = Quat::from_rotation_y(aim.x.atan2(aim.z));
-    } else if d.length_squared() > 0.0 {
-        t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
-    }
-    let mut p = t.translation;
-    p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
-    if !blocked(p, run.0.realm, world.route.region()) {
-        t.translation.x = p.x;
-    }
-    p = t.translation;
-    p.z = (p.z + step.z).clamp(
-        if run.0.gate_open() && arena.cleared() {
-            OPEN_GATE_NORTH_LIMIT
-        } else {
-            ARENA_NORTH_LIMIT
-        },
-        ARENA_SOUTH_LIMIT,
+    arena.advance(
+        &mut run.0,
+        world.route.region(),
+        (keys.movement.x, keys.movement.y),
+        fresh,
+        time.0,
     );
-    if !blocked(p, run.0.realm, world.route.region()) {
-        t.translation.z = p.z;
-    }
+    t.rotation = Quat::from_rotation_y(arena.facing.0.atan2(arena.facing.1));
+    t.translation.x = arena.player.0;
+    t.translation.z = arena.player.1;
 }
-
 fn shift(
     keys: Res<Controls>,
     mut run: ResMut<Run>,
@@ -163,25 +137,16 @@ fn shift(
     player: Query<&Transform, With<Wanderer>>,
     world: Res<WorldState>,
 ) {
-    if arena.fighter.dash > 0. || !keys.just_pressed(Input::ShiftRealm) {
+    if !keys.just_pressed(Input::ShiftRealm) || player.single().is_err() {
         return;
     }
-    let Ok(t) = player.single() else { return };
-    let next = if run.0.realm == Realm::Living {
-        Realm::Hollow
-    } else {
-        Realm::Living
+    status.notice = match arena.shift(&mut run.0, world.route.region()) {
+        Shift::Dashing => return,
+        Shift::Changed => "Reality changed",
+        Shift::Blocked => "Path obstructed in other realm",
+        Shift::Unavailable => "Soul not ready",
     };
-    let clear = !blocked(t.translation, next, world.route.region());
-    status.notice = if run.0.shift(clear) {
-        arena.cancel_for_shift();
-        "Reality changed"
-    } else if !clear {
-        "Path obstructed in other realm"
-    } else {
-        "Soul not ready"
-    };
-    status.notice_left = 2.0;
+    status.notice_left = 2.;
 }
 
 fn seals(
