@@ -12,10 +12,10 @@ mod soundscape;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::combat::Action;
 use echo_rebirth::config::{
-    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, COLLISION_MARGIN, MAX_FRAME_DT,
-    OPEN_GATE_NORTH_LIMIT,
+    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT, OPEN_GATE_NORTH_LIMIT,
 };
 use echo_rebirth::simulation::{Journey, Realm};
+use echo_rebirth::world::Region;
 use encounter::Encounter;
 use expedition::WorldState;
 use game_state::{GameState, GameStatePlugin};
@@ -111,16 +111,8 @@ fn setup(
     encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 
-fn blocked(
-    p: Vec3,
-    realm: Realm,
-    walls: &Query<(&RealmWall, &Transform), Without<Wanderer>>,
-) -> bool {
-    walls.iter().any(|(wall, t)| {
-        wall.0 == realm
-            && (p.x - t.translation.x).abs() < t.scale.x / 2.0 + COLLISION_MARGIN
-            && (p.z - t.translation.z).abs() < t.scale.z / 2.0 + COLLISION_MARGIN
-    })
+fn blocked(p: Vec3, realm: Realm, region: &Region) -> bool {
+    region.blocked(realm, p.x, p.z)
 }
 
 fn movement(
@@ -129,7 +121,7 @@ fn movement(
     mut run: ResMut<Run>,
     mut arena: ResMut<Encounter>,
     mut player: Query<&mut Transform, With<Wanderer>>,
-    walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
+    world: Res<WorldState>,
 ) {
     let dt = time.delta_secs().min(MAX_FRAME_DT);
     run.0.tick(dt);
@@ -162,7 +154,7 @@ fn movement(
     }
     let mut p = t.translation;
     p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
-    if !blocked(p, run.0.realm, &walls) {
+    if !blocked(p, run.0.realm, world.route.region()) {
         t.translation.x = p.x;
     }
     p = t.translation;
@@ -174,7 +166,7 @@ fn movement(
         },
         ARENA_SOUTH_LIMIT,
     );
-    if !blocked(p, run.0.realm, &walls) {
+    if !blocked(p, run.0.realm, world.route.region()) {
         t.translation.z = p.z;
     }
 }
@@ -185,7 +177,7 @@ fn shift(
     mut status: ResMut<HudStatus>,
     arena: Res<Encounter>,
     player: Query<&Transform, With<Wanderer>>,
-    walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
+    world: Res<WorldState>,
 ) {
     if arena.fighter.dash > 0. || !keys.just_pressed(Input::ShiftRealm) {
         return;
@@ -196,7 +188,7 @@ fn shift(
     } else {
         Realm::Living
     };
-    let clear = !blocked(t.translation, next, &walls);
+    let clear = !blocked(t.translation, next, world.route.region());
     status.notice = if run.0.shift(clear) {
         "Reality changed"
     } else if !clear {
@@ -209,23 +201,19 @@ fn shift(
 
 fn seals(
     player: Query<&Transform, With<Wanderer>>,
-    seals: Query<(&Seal, &Transform)>,
     mut run: ResMut<Run>,
     world: Res<WorldState>,
     mut status: ResMut<HudStatus>,
 ) {
     let Ok(t) = player.single() else { return };
-    for (seal, pos) in &seals {
-        if Vec2::new(
-            t.translation.x - pos.translation.x,
-            t.translation.z - pos.translation.z,
-        )
-        .length()
-            < 0.95
-        {
-            if run.0.realm == seal.0 && world.route.seal_allowed(&run.0, seal.0) {
-                run.0.activate_seal(seal.0);
-            } else if run.0.realm == seal.0 {
+    for (realm, (x, z)) in [Realm::Living, Realm::Hollow]
+        .into_iter()
+        .zip(world.route.region().seals)
+    {
+        if Vec2::new(t.translation.x - x, t.translation.z - z).length() < 0.95 {
+            if run.0.realm == realm && world.route.seal_allowed(&run.0, realm) {
+                run.0.activate_seal(realm);
+            } else if run.0.realm == realm {
                 status.notice = "The other seal must awaken first";
                 status.notice_left = 1.0;
             }
@@ -297,28 +285,33 @@ mod adapter_tests {
 
     #[test]
     fn collision_respects_shared_margin_and_realm() {
+        use echo_rebirth::config::COLLISION_MARGIN;
         let mut app = App::new();
+        app.init_resource::<WorldState>();
         app.world_mut().spawn((
             RealmWall(Realm::Living),
-            Transform::from_scale(Vec3::new(2.0, 1.0, 2.0)),
+            Transform::from_scale(Vec3::splat(100.)),
         ));
-        app.add_systems(
-            Update,
-            |walls: Query<(&RealmWall, &Transform), Without<Wanderer>>| {
-                let edge = 1.0 + COLLISION_MARGIN;
-                assert!(blocked(
-                    Vec3::new(edge - 0.01, 0.0, 0.0),
-                    Realm::Living,
-                    &walls
-                ));
-                assert!(!blocked(
-                    Vec3::new(edge + 0.01, 0.0, 0.0),
-                    Realm::Living,
-                    &walls
-                ));
-                assert!(!blocked(Vec3::ZERO, Realm::Hollow, &walls));
-            },
-        );
+        app.add_systems(Update, |world: Res<WorldState>| {
+            let region = world.route.region();
+            let wall = region.walls[0];
+            let edge = wall.x + wall.width / 2. + COLLISION_MARGIN;
+            assert!(blocked(
+                Vec3::new(edge - 0.01, 0., wall.z),
+                Realm::Living,
+                region
+            ));
+            assert!(!blocked(
+                Vec3::new(edge + 0.01, 0., wall.z),
+                Realm::Living,
+                region
+            ));
+            assert!(!blocked(
+                Vec3::new(wall.x, 0., wall.z),
+                Realm::Hollow,
+                region
+            ));
+        });
         app.update();
     }
 }
