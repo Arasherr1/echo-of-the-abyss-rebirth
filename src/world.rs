@@ -153,6 +153,7 @@ impl Expedition {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::COLLISION_MARGIN;
     fn ready() -> Journey {
         let mut j = Journey::default();
         j.seals = [true, true];
@@ -222,7 +223,10 @@ mod tests {
             let a = r.walls[0];
             let b = r.walls[1];
             assert!((x - a.x).abs() < a.width / 2. && (z - a.z).abs() < a.depth / 2.);
-            assert!((x - b.x).abs() > b.width / 2. + 0.32 || (z - b.z).abs() > b.depth / 2. + 0.32);
+            assert!(
+                (x - b.x).abs() > b.width / 2. + COLLISION_MARGIN
+                    || (z - b.z).abs() > b.depth / 2. + COLLISION_MARGIN
+            );
         }
     }
 }
