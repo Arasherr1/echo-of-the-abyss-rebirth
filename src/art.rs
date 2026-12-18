@@ -403,9 +403,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
 pub(crate) fn animate(
     time: Res<Time>,
     i: Res<Immersion>,
-    front: Res<crate::front::Front>,
-    world: Res<crate::expedition::WorldState>,
-    status: Res<crate::hud::HudStatus>,
+    screen: Res<State<crate::game_state::GameState>>,
     mut clock: Local<f32>,
     mut q: Query<(&Orbit, &mut Transform)>,
 ) {
@@ -416,7 +414,7 @@ pub(crate) fn animate(
         }
         return;
     }
-    if front.menu || !i.story.playing() || world.map_open || status.finished {
+    if *screen.get() != crate::game_state::GameState::Playing {
         return;
     }
     *clock += time.delta_secs().min(MAX_FRAME_DT);

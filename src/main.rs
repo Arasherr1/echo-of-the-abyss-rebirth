@@ -5,6 +5,7 @@ mod controls;
 mod encounter;
 mod expedition;
 mod front;
+mod game_state;
 mod hud;
 mod immersion;
 mod soundscape;
@@ -17,6 +18,7 @@ use echo_rebirth::config::{
 use echo_rebirth::simulation::{Journey, Realm};
 use encounter::Encounter;
 use expedition::WorldState;
+use game_state::{GameState, GameStatePlugin};
 use hud::HudStatus;
 
 #[derive(Resource, Default)]
@@ -52,25 +54,32 @@ fn main() {
             }),
             ..default()
         }))
+        .add_plugins(GameStatePlugin)
         .add_systems(Startup, (setup, soundscape::setup, front::apply_initial))
+        .add_systems(
+            PreUpdate,
+            controls::collect
+                .in_set(game_state::CollectInput)
+                .after(bevy::input::InputSystems)
+                .after(bevy::ui::UiSystems::Focus),
+        )
         .add_systems(
             Update,
             (
-                controls::collect,
-                front::input,
-                immersion::input,
                 (
                     expedition::flow,
                     encounter::reset,
                     expedition::layout,
-                    movement,
-                    shift,
-                    encounter::update,
-                    seals,
-                    expedition::interact,
+                    (movement, shift, encounter::update)
+                        .chain()
+                        .run_if(game_state::can_act),
+                    (seals, expedition::interact)
+                        .chain()
+                        .run_if(game_state::can_act),
                 )
                     .chain()
-                    .run_if(immersion::playing),
+                    .run_if(in_state(GameState::Playing)),
+                game_state::resolve_outcome,
                 presentation,
                 expedition::visibility,
                 art::animate,
@@ -118,15 +127,10 @@ fn movement(
     keys: Res<Controls>,
     time: Res<Time>,
     mut run: ResMut<Run>,
-    status: Res<HudStatus>,
-    world: Res<WorldState>,
     mut arena: ResMut<Encounter>,
     mut player: Query<&mut Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished || world.map_open {
-        return;
-    }
     let dt = time.delta_secs().min(MAX_FRAME_DT);
     run.0.tick(dt);
     arena.fighter.tick(dt);
@@ -180,15 +184,10 @@ fn shift(
     mut run: ResMut<Run>,
     mut status: ResMut<HudStatus>,
     arena: Res<Encounter>,
-    world: Res<WorldState>,
     player: Query<&Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished
-        || world.map_open
-        || arena.fighter.dash > 0.
-        || !keys.just_pressed(Input::ShiftRealm)
-    {
+    if arena.fighter.dash > 0. || !keys.just_pressed(Input::ShiftRealm) {
         return;
     }
     let Ok(t) = player.single() else { return };
@@ -216,9 +215,6 @@ fn seals(
     mut status: ResMut<HudStatus>,
 ) {
     let Ok(t) = player.single() else { return };
-    if status.finished || world.map_open {
-        return;
-    }
     for (seal, pos) in &seals {
         if Vec2::new(
             t.translation.x - pos.translation.x,

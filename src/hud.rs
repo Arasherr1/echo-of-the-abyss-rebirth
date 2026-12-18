@@ -1,12 +1,11 @@
 //! Compact UI with independent labels and a backed energy meter.
-use crate::{encounter::Encounter, expedition::WorldState, Run};
+use crate::{encounter::Encounter, expedition::WorldState, game_state::GameState, Run};
 use bevy::prelude::*;
 use echo_rebirth::config::{MAX_ENERGY, MAX_HEALTH, MAX_STAMINA};
 use echo_rebirth::simulation::Realm;
 use echo_rebirth::world::REGIONS;
 #[derive(Resource, Default)]
 pub struct HudStatus {
-    pub finished: bool,
     pub notice: &'static str,
     pub notice_left: f32,
 }
@@ -185,6 +184,7 @@ pub(crate) fn refresh(
     arena: Res<Encounter>,
     world: Res<WorldState>,
     mut status: ResMut<HudStatus>,
+    screen: Res<State<GameState>>,
     mut texts: Query<(
         &mut Text,
         &mut TextColor,
@@ -329,14 +329,14 @@ pub(crate) fn refresh(
         bg.0 = accent;
     }
     for mut v in &mut route_panel {
-        *v = if world.map_open && !status.finished {
+        *v = if *screen.get() == GameState::Map {
             Visibility::Visible
         } else {
             Visibility::Hidden
         };
     }
     for mut v in &mut outcome {
-        *v = if status.finished {
+        *v = if screen.get().is_outcome() {
             Visibility::Visible
         } else {
             Visibility::Hidden

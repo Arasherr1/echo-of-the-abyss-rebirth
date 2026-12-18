@@ -1,43 +1,38 @@
 //! Narrative UI and presentation motion. Gameplay pauses while reading.
 use crate::controls::{Command as Input, Controls};
-use crate::{encounter::Encounter, expedition::WorldState, hud::HudStatus, Run, Wanderer};
+use crate::{encounter::Encounter, expedition::WorldState, game_state::GameState, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
     config::MAX_FRAME_DT,
-    narrative::{Story, INTRO, MEMORIES},
+    narrative::{INTRO, MEMORIES},
     simulation::Realm,
 };
 #[derive(Resource)]
 pub(crate) struct Immersion {
-    pub story: Story,
+    pub page: usize,
     pub music: bool,
     pub sfx: bool,
     pub reduced: bool,
-    pub block_frame: bool,
 }
 impl Default for Immersion {
     fn default() -> Self {
         Self {
-            story: Story::default(),
+            page: 0,
             music: true,
             sfx: true,
             reduced: false,
-            block_frame: false,
         }
     }
 }
-pub(crate) fn playing(i: Res<Immersion>, front: Res<crate::front::Front>) -> bool {
-    i.story.playing() && !i.block_frame && !front.menu && !front.block
-}
 pub(crate) fn input(
     keys: Res<Controls>,
-    world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
+    mut next: ResMut<NextState<GameState>>,
     mut i: ResMut<Immersion>,
-    front: Res<crate::front::Front>,
+    mut front: ResMut<crate::front::Front>,
 ) {
-    i.block_frame = false;
-    if front.menu || front.block {
+    use GameState::*;
+    if screen.get().menu_open() {
         return;
     }
     if keys.just_pressed(Input::Music) {
@@ -49,21 +44,33 @@ pub(crate) fn input(
     if keys.just_pressed(Input::Motion) {
         i.reduced = !i.reduced;
     }
-    if !i.story.started {
-        if keys.just_pressed(Input::Back) {
-            i.story.skip();
-            i.block_frame = true;
-        } else if keys.just_pressed(Input::Confirm) {
-            i.story.advance();
-            i.block_frame = true;
+    let back = keys.just_pressed(Input::Back);
+    let confirm = keys.just_pressed(Input::Confirm);
+    let destination = match *screen.get() {
+        Intro if back => Some(Playing),
+        Intro if confirm => {
+            if i.page + 1 == INTRO.len() {
+                Some(Playing)
+            } else {
+                i.page += 1;
+                None
+            }
         }
-    } else if (keys.just_pressed(Input::Journal)
-        || i.story.journal && keys.just_pressed(Input::Back))
-        && !world.map_open
-        && !status.finished
-    {
-        i.story.toggle_journal();
-        i.block_frame = true;
+        Playing if back || keys.just_pressed(Input::Menu) => Some(Paused),
+        Playing if keys.just_pressed(Input::Journal) => Some(Journal),
+        Playing if keys.just_pressed(Input::Map) => Some(Map),
+        Journal if back || confirm || keys.just_pressed(Input::Journal) => Some(Playing),
+        Map if back || confirm || keys.just_pressed(Input::Map) => Some(Playing),
+        Defeat if back => Some(Title),
+        Defeat if keys.just_pressed(Input::Retry) => {
+            front.request = Some(crate::front::Request::Retry);
+            Some(Playing)
+        }
+        Victory if back => Some(Title),
+        _ => None,
+    };
+    if let Some(destination) = destination {
+        next.set(destination);
     }
 }
 #[derive(Component)]
@@ -171,6 +178,7 @@ pub(crate) fn build(c: &mut Commands) {
 }
 pub(crate) fn text(
     i: Res<Immersion>,
+    screen: Res<State<GameState>>,
     world: Res<WorldState>,
     mut panel: Query<&mut Visibility, With<StoryPanel>>,
     mut labels: Query<(
@@ -182,10 +190,10 @@ pub(crate) fn text(
     )>,
 ) {
     for mut v in &mut panel {
-        *v = if i.story.playing() {
-            Visibility::Hidden
-        } else {
+        *v = if matches!(*screen.get(), GameState::Intro | GameState::Journal) {
             Visibility::Visible
+        } else {
+            Visibility::Hidden
         };
     }
     for (mut t, title, body, hint, audio) in &mut labels {
@@ -197,13 +205,13 @@ pub(crate) fn text(
                 if i.reduced { "LOW" } else { "FULL" }
             )
         } else if title.is_some() {
-            if i.story.journal {
+            if *screen.get() == GameState::Journal {
                 "THE BOOK OF ECHOES".into()
             } else {
-                INTRO[i.story.page].0.into()
+                INTRO[i.page].0.into()
             }
         } else if body.is_some() {
-            if i.story.journal {
+            if *screen.get() == GameState::Journal {
                 let mut b = String::new();
                 for (n, (name, line)) in MEMORIES.iter().enumerate() {
                     if world.route.secrets[n] {
@@ -214,15 +222,15 @@ pub(crate) fn text(
                 }
                 b
             } else {
-                INTRO[i.story.page].1.into()
+                INTRO[i.page].1.into()
             }
         } else if hint.is_some() {
-            if i.story.journal {
+            if *screen.get() == GameState::Journal {
                 "C / ESC / tap  Close journal".into()
             } else {
                 format!(
                     "{} / {}   ENTER  Continue   |   ESC  Skip",
-                    i.story.page + 1,
+                    i.page + 1,
                     INTRO.len()
                 )
             }
@@ -237,9 +245,7 @@ pub(crate) fn text(
 pub(crate) fn motion(
     time: Res<Time>,
     i: Res<Immersion>,
-    front: Res<crate::front::Front>,
-    world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     arena: Res<Encounter>,
     run: Res<Run>,
     hero: Query<&Transform, With<Wanderer>>,
@@ -256,7 +262,7 @@ pub(crate) fn motion(
     };
     let moving = previous.map_or(false, |p| p.distance(h.translation) > 0.001);
     *previous = Some(h.translation);
-    let active = !front.menu && i.story.playing() && !world.map_open && !status.finished;
+    let active = *screen.get() == GameState::Playing;
     if active && !i.reduced {
         *clock += time.delta_secs().min(MAX_FRAME_DT);
     }
