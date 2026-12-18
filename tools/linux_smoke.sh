@@ -91,12 +91,27 @@ press() {
     sleep .12
     xdotool keyup "$1"
 }
+has_visible_content() {
+    local deviation
+    deviation=$(convert "$1" -colorspace gray -format '%[fx:standard_deviation]' info:) || return 1
+    awk -v deviation="$deviation" 'BEGIN { exit !(deviation > 0.005) }'
+}
 capture() {
-    sleep .45
-    ensure_alive
-    import -window "$window" "$evidence/$1.png"
-    test -s "$evidence/$1.png"
-    latest >> "$evidence/assertions.txt"
+    local file="$evidence/$1.png"
+    # Visibility is reported by the ECS before the render thread presents.
+    # On a cold software renderer the window can still contain a blank frame.
+    # Allow it to present, but never pass on a uniform screenshot.
+    for _ in $(seq 1 60); do
+        sleep .45
+        ensure_alive
+        rm -f -- "$file"
+        if import -window "$window" "$file" && has_visible_content "$file"; then
+            latest >> "$evidence/assertions.txt"
+            return
+        fi
+    done
+    echo "No nonblank rendered frame captured for $1" >&2
+    return 1
 }
 expect_profile() {
     local expected=$1

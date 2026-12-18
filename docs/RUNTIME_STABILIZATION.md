@@ -85,7 +85,10 @@ restarts from the saved profile and continues. A separately authored
 second-region checkpoint fixture verifies the Continue and New Journey
 confirmation flows. A malformed fixture verifies rejection and recovery.
 No normal player storage is touched. Screenshots and assertion traces
-are retained by CI. Build and run locally with an X11 display:
+are retained by CI. Capture waits for a nonblank rendered frame rather
+than just trusting the ECS panel state. This rejects uniform frames;
+it does not recognize text or replace visual inspection. Build and run
+locally with an X11 display:
 
 ```sh
 cargo build --locked -p echo-rebirth --release
