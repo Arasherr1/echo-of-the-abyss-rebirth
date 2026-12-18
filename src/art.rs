@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::{Gate, RealmWall, Seal, Wanderer};
 use crate::expedition::{WallTrim,SealBase,RegionDecor,Shrine,Secret};
 use echo_rebirth::simulation::Realm;
+use crate::immersion::{HeroPart,Mote,Immersion};
 
 #[derive(Component)]
 pub struct RealmDecor(pub Realm);
@@ -111,7 +112,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
     // Hero: independent visual children; root is the collision point at floor height.
     c.spawn((Wanderer,Transform::from_xyz(0.0,0.0,4.0),Visibility::Visible))
         .with_children(|p| {
-            for (mesh,material,pos,scale) in [
+            for (index,(mesh,material,pos,scale)) in [
                 (&ball,&cloth,Vec3::new(0.0,0.66,0.0),Vec3::new(0.34,0.49,0.23)),
                 (&cube,&gold,Vec3::new(0.0,0.48,0.0),Vec3::new(0.52,0.09,0.38)),
                 (&ball,&cloth,Vec3::new(0.0,1.14,0.0),Vec3::new(0.29,0.32,0.27)),
@@ -120,11 +121,18 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
                 (&cube,&cloth,Vec3::new(0.0,0.46,-0.23),Vec3::new(0.54,0.86,0.11)),
                 (&cube,&gold,Vec3::new(0.32,0.78,0.0),Vec3::new(0.18,0.21,0.3)),
                 (&cube,&gold,Vec3::new(-0.32,0.78,0.0),Vec3::new(0.18,0.21,0.3)),
-            ] {
-                p.spawn((Mesh3d(mesh.clone()),MeshMaterial3d(material.clone()),Transform::from_translation(pos).with_scale(scale)));
+                (&cube,&cloth,Vec3::new(-0.14,0.22,0.0),Vec3::new(0.18,0.35,0.23)),
+                (&cube,&cloth,Vec3::new(0.14,0.22,0.0),Vec3::new(0.18,0.35,0.23)),
+            ].into_iter().enumerate() {
+                p.spawn((HeroPart{base:pos,index},Mesh3d(mesh.clone()),MeshMaterial3d(material.clone()),Transform::from_translation(pos).with_scale(scale)));
             }
         });
 
+    for n in 0..24{
+        let origin=Vec3::new(-7.5+(n*17%31)as f32*0.48,0.45+(n%5)as f32*0.36,-5.5+(n*11%23)as f32*0.48);
+        let e=piece(c,&ball,&teal,origin,Vec3::splat(0.045));
+        c.entity(e).insert(Mote{origin,phase:n as f32*1.71});
+    }
     c.spawn((DirectionalLight{illuminance: 5500.0,shadows_enabled:true,..default()},
         Transform::from_xyz(5.0,10.0,6.0).looking_at(Vec3::ZERO,Vec3::Y)));
     for (realm,color,x) in [(Realm::Living,Color::srgb(0.3,1.0,0.78),-4.0),(Realm::Hollow,Color::srgb(0.65,0.28,1.0),4.0)] {
@@ -134,8 +142,10 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
     c.spawn((Camera3d::default(),Transform::from_xyz(0.0,19.5,17.0).looking_at(Vec3::ZERO,Vec3::Y)));
 }
 
-pub(crate) fn animate(time: Res<Time>, mut q: Query<(&Orbit,&mut Transform)>) {
-    let t=time.elapsed_secs();
+pub(crate) fn animate(time: Res<Time>, i:Res<Immersion>, world:Res<crate::expedition::WorldState>, status:Res<crate::hud::HudStatus>,mut clock:Local<f32>,mut q: Query<(&Orbit,&mut Transform)>) {
+    if i.reduced {for (orbit,mut tr)in &mut q{tr.translation.y=orbit.origin.y;tr.rotation=Quat::IDENTITY;}return;}
+    if !i.story.playing()||world.map_open||status.finished{return;}
+    *clock+=time.delta_secs().min(0.05);let t=*clock;
     for (orbit,mut tr) in &mut q {
         tr.translation.y=orbit.origin.y+0.13*(t*1.7+orbit.phase).sin();
         tr.rotation=Quat::from_rotation_y(t*0.65+orbit.phase);
