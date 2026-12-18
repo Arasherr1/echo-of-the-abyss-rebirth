@@ -13,8 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.1
-      - run: rustc --edition=2021 --test src/lib.rs -o /tmp/genesis-simulation
-      - run: /tmp/genesis-simulation
+      - run: cargo test --locked -p echo-core
   check:
     runs-on: ubuntu-latest
     steps:
@@ -26,10 +25,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
       - run: git ls-files --error-unmatch Cargo.lock
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --all-targets
-      - run: cargo test --locked --all-targets
+      - run: cargo clippy --locked --workspace --all-targets
+      - run: cargo test --locked --workspace --all-targets
       - run: cargo check --locked --all-targets
-      - run: cargo check --locked --target wasm32-unknown-unknown
+      - run: cargo check --locked -p echo-rebirth --target wasm32-unknown-unknown
   package-linux:
     needs: [simulation, check]
     if: github.event_name == 'push'
@@ -38,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.1
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
-      - run: cargo build --locked --release
+      - run: cargo build --locked -p echo-rebirth --release
       - run: mkdir -p dist && cp target/release/echo-rebirth README.md docs/VERTICAL_SLICE.md dist/
       - uses: actions/upload-artifact@v4
         with:
