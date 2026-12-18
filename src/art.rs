@@ -1,6 +1,7 @@
 //! Original procedural blockout art, not imported or final assets.
 use bevy::prelude::*;
 use crate::{Gate, RealmWall, Seal, Wanderer};
+use crate::expedition::{WallTrim,SealBase,RegionDecor,Shrine,Secret};
 use echo_rebirth::simulation::Realm;
 
 #[derive(Component)]
@@ -74,10 +75,11 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         c.entity(wall).insert(RealmWall(realm));
         for z in [-1.6,-0.8,0.0,0.8,1.6] {
             let e=piece(c,&cube,light,Vec3::new(x,1.64,z),Vec3::new(0.46,0.08,0.45));
-            c.entity(e).insert(RealmDecor(realm));
+            c.entity(e).insert((RealmDecor(realm),WallTrim(realm,z/1.6)));
         }
         let seal_pos=Vec3::new(x*2.0,0.48,-3.0);
-        piece(c,&cube,&gold,Vec3::new(seal_pos.x,0.11,seal_pos.z),Vec3::new(1.15,0.15,1.15));
+        let base=piece(c,&cube,&gold,Vec3::new(seal_pos.x,0.11,seal_pos.z),Vec3::new(1.15,0.15,1.15));
+        c.entity(base).insert(SealBase(realm));
         let mesh = if realm == Realm::Living { &ball } else { &cube };
         let e=piece(c,mesh,light,seal_pos,Vec3::splat(0.35));
         c.entity(e).insert((Seal(realm),Orbit{origin:seal_pos,phase:0.0}));
@@ -91,6 +93,21 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         let e=piece(c,&cube,&violet,origin,Vec3::new(0.23,0.34,0.3));
         c.entity(e).insert((RealmDecor(Realm::Hollow),Orbit{origin,phase:i as f32}));
     }
+    // Regional silhouettes stay outside the collision arena.
+    let water=mat(m,(0.10,0.26,0.31),0.3);
+    for i in 0..9{
+        let x=-8.+i as f32*2.;
+        let e=piece(c,&ball,&root,Vec3::new(x,0.4,-7.0),Vec3::new(0.8,1.0,0.55));
+        c.entity(e).insert(RegionDecor(0));
+        let e=piece(c,&cube,&water,Vec3::new(x,-0.12,-7.1),Vec3::new(1.85,0.10,1.3));
+        c.entity(e).insert((RegionDecor(1),Visibility::Hidden));
+        let e=piece(c,&cube,&gold,Vec3::new(x,0.6+(i%3)as f32*0.4,-7.15),Vec3::new(0.28,1.8,0.28));
+        c.entity(e).insert((RegionDecor(2),Visibility::Hidden));
+    }
+    let shrine=piece(c,&cube,&teal,Vec3::new(0.,0.22,5.4),Vec3::new(0.85,0.35,0.85));
+    c.entity(shrine).insert(Shrine);
+    let secret=piece(c,&ball,&violet,Vec3::new(-3.,0.3,0.),Vec3::splat(0.25));
+    c.entity(secret).insert((Secret,Visibility::Hidden));
     // Hero: independent visual children; root is the collision point at floor height.
     c.spawn((Wanderer,Transform::from_xyz(0.0,0.0,4.0),Visibility::Visible))
         .with_children(|p| {

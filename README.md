@@ -14,3 +14,6 @@ cargo check --target wasm32-unknown-unknown
 WASD/arrows move; Space switches realms; Shift dashes; J light echo; L heavy echo; K parry; R restarts. Activate both seals by walking near them in the matching reality and clear the encounter to open the gate.
 
 The engine is deliberately pinned to a known API baseline. Upgrade only with validation. Browser deployment, mobile controls and localization are separate milestones. See docs/DESIGN.md and docs/VISUAL_SYSTEM.md. Graphics remain procedural prototype assets pending actual render review.
+
+## Living Worlds
+Three sequential regions, distinct realm-wall layouts, ordered seals, optional hidden memories, one-use sanctuaries, and a paused route panel (M). E interacts; R retries the current region from its entry with restored resources; N starts a new expedition. Checkpoints are in-memory only; exiting the process loses progress. Art remains procedural.
