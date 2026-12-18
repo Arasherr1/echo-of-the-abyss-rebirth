@@ -11,9 +11,16 @@ pub struct Wall {
     pub depth: f32,
 }
 impl Wall {
+    pub(crate) fn collision_half_extents(&self) -> (f32, f32) {
+        (
+            self.width / 2. + COLLISION_MARGIN,
+            self.depth / 2. + COLLISION_MARGIN,
+        )
+    }
+
     pub fn blocks(&self, x: f32, z: f32) -> bool {
-        (x - self.x).abs() < self.width / 2. + COLLISION_MARGIN
-            && (z - self.z).abs() < self.depth / 2. + COLLISION_MARGIN
+        let (half_x, half_z) = self.collision_half_extents();
+        (x - self.x).abs() < half_x && (z - self.z).abs() < half_z
     }
 
     /// Intersect a finite segment with the open, margin-expanded rectangle.
@@ -21,9 +28,10 @@ impl Wall {
     pub fn blocks_segment(&self, from: (f32, f32), to: (f32, f32)) -> bool {
         let mut enter: f32 = 0.;
         let mut exit: f32 = 1.;
+        let (half_x, half_z) = self.collision_half_extents();
         for (a, b, center, half) in [
-            (from.0, to.0, self.x, self.width / 2. + COLLISION_MARGIN),
-            (from.1, to.1, self.z, self.depth / 2. + COLLISION_MARGIN),
+            (from.0, to.0, self.x, half_x),
+            (from.1, to.1, self.z, half_z),
         ] {
             let origin = a - center;
             let delta = b - a;
