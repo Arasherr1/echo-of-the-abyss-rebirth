@@ -105,27 +105,35 @@ fn movement(
 ) {
     let dt = time.0;
     run.0.tick(dt);
-    arena.fighter.tick(dt);
+    arena.advance_fighter(dt);
     let Ok(mut t) = player.single_mut() else {
         return;
     };
     let d = Vec3::new(keys.movement.x, 0., keys.movement.y);
-    if keys.just_pressed(Input::Dash) {
-        if arena.fighter.begin(Action::Dash).is_some() {
-            arena.dash_direction = if d.length_squared() > 0. {
-                d.normalize_or_zero()
-            } else {
-                t.rotation * Vec3::Z
-            };
-        }
-    }
+    let forward = if d.length_squared() > 0. {
+        d.normalize_or_zero()
+    } else {
+        t.rotation * Vec3::Z
+    };
+    // All combat edges share one slot. Simultaneous edges use a stable order.
+    let fresh = [
+        (Input::Dash, Action::Dash),
+        (Input::Parry, Action::Parry),
+        (Input::Heavy, Action::Heavy),
+        (Input::Light, Action::Light),
+    ]
+    .into_iter()
+    .find_map(|(input, action)| keys.just_pressed(input).then_some(action));
+    arena.route_action(fresh, run.0.realm, forward);
     let step = if arena.fighter.dash > 0. {
         arena.dash_direction * 10.0 * dt
     } else {
         let (x, z) = walking_delta(run.0.realm, (d.x, d.z), dt);
         Vec3::new(x, 0., z)
     };
-    if d.length_squared() > 0.0 {
+    if let Some(aim) = arena.committed_forward() {
+        t.rotation = Quat::from_rotation_y(aim.x.atan2(aim.z));
+    } else if d.length_squared() > 0.0 {
         t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
     }
     let mut p = t.translation;
@@ -151,7 +159,7 @@ fn shift(
     keys: Res<Controls>,
     mut run: ResMut<Run>,
     mut status: ResMut<HudStatus>,
-    arena: Res<Encounter>,
+    mut arena: ResMut<Encounter>,
     player: Query<&Transform, With<Wanderer>>,
     world: Res<WorldState>,
 ) {
@@ -166,6 +174,7 @@ fn shift(
     };
     let clear = !blocked(t.translation, next, world.route.region());
     status.notice = if run.0.shift(clear) {
+        arena.cancel_for_shift();
         "Reality changed"
     } else if !clear {
         "Path obstructed in other realm"

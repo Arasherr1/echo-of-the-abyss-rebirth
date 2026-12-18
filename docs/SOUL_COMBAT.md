@@ -9,3 +9,15 @@ Keep the dark backed left panel. Ivory vitality and stamina values, combo count,
 combat.rs contains engine-independent resource rules and enemy phase transitions; encounter.rs adapts them to Bevy; main.rs gates exit on both seals and defeated foes. Unit tests run through rustc --test src/lib.rs without graphics dependencies.
 ## Acceptance and limits
 Verify full native and wasm checks, start/restart, both realms, wall collisions, defeat, victory, three-hit combo and defensive timing in an actual rendered run. Prototype pursuit uses axis sliding, not a full navigation mesh. Desktop keyboard only. No final animations, audio, balancing, accessibility settings or mobile UI. All tuning is provisional. No actual rendered playtest evidence yet.
+
+## Phase 2B.2 — Buffered inputs and committed attacks
+Combat uses a single latest-command slot for light, heavy, dash or parry. A press while action-locked is valid for 180 ms of **simulated gameplay time**; a new press replaces the old one. Simultaneous edges resolve Dash > Parry > Heavy > Light. A ready action starts once and pays its existing stamina cost; expired or unaffordable commands are discarded (no automatic retry or stamina reservation). Held movement remains independent. Leaving Playing clears the pending command; the current action freezes during an overlay and resumes with gameplay. Region reset clears all attack state.
+
+| Attack | Windup | Active | Recovery | Total | Cost | Damage |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Light | 100 ms | 70 ms | 120 ms | 290 ms | 8 | 20 / 20 / 32 |
+| Heavy | 260 ms | 100 ms | 340 ms | 700 ms | 22 | 42 |
+
+The first crossing into Active emits exactly one strike event, even when a step skips across the whole window. It is a discrete strike, not continuous contact damage: each eligible foe is checked once using current positions, committed facing, matching realm, existing reach and wall line-of-sight. Direction is chosen at action start and held through windup/active; walking remains possible. A successful realm shift cancels the unresolved strike and buffered command without refunding stamina or shortening the lock. A blocked shift does not cancel the attack. Dash and parry retain their prior costs and durations. The procedural arms anticipate and strike in their respective windows; the pulse, tutorial and attack audio continue to follow the existing effect signal.
+
+The timings are provisional design targets, advanced by bounded gameplay substeps (up to 50 ms). Impact and buffered starts are applied at step boundaries rather than sample-exact wall-clock instants. No cancel chains, hit-stop, stagger, continuous swept hitboxes, motion-captured animations or event-driven audio are introduced here. Validate feel and audio/visual synchronization on an actual rendered build before final tuning.
