@@ -1,4 +1,5 @@
 //! Engine-independent fantasy combat rules. All times are in game seconds.
+use crate::config::MAX_STAMINA;
 use crate::simulation::Realm;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,7 +29,7 @@ pub struct Fighter {
 impl Default for Fighter {
     fn default() -> Self {
         Self {
-            stamina: 100.,
+            stamina: MAX_STAMINA,
             combo: 0,
             dash: 0.,
             parry: 0.,
@@ -42,7 +43,7 @@ impl Default for Fighter {
 impl Fighter {
     pub fn tick(&mut self, dt: f32) {
         let dt = dt.max(0.);
-        self.stamina = (self.stamina + 22. * dt).min(100.);
+        self.stamina = (self.stamina + 22. * dt).min(MAX_STAMINA);
         for timer in [
             &mut self.dash,
             &mut self.parry,
@@ -101,7 +102,7 @@ impl Fighter {
         }
         if self.parry > 0. {
             self.parry = 0.;
-            self.stamina = (self.stamina + 16.).min(100.);
+            self.stamina = (self.stamina + 16.).min(MAX_STAMINA);
             return Impact::Parried;
         }
         *health = (*health - damage.max(0.)).max(0.);
@@ -114,6 +115,15 @@ pub enum Kind {
     Sentinel,
     Wraith,
     HollowKing,
+}
+impl Kind {
+    pub const fn max_hp(self) -> f32 {
+        match self {
+            Self::Sentinel => 85.,
+            Self::Wraith => 52.,
+            Self::HollowKing => 220.,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Phase {
@@ -133,21 +143,20 @@ impl Foe {
         Self {
             realm,
             kind,
-            hp: match kind {
-                Kind::Sentinel => 85.,
-                Kind::Wraith => 52.,
-                Kind::HollowKing => 220.,
-            },
+            hp: kind.max_hp(),
             phase: Phase::Approach,
         }
     }
     pub fn alive(&self) -> bool {
         self.hp > 0.
     }
+    pub fn max_hp(&self) -> f32 {
+        self.kind.max_hp()
+    }
     pub fn stage(&self) -> u8 {
-        if self.kind != Kind::HollowKing || self.hp > 146.7 {
+        if self.kind != Kind::HollowKing || self.hp > self.max_hp() * (2.0 / 3.0) {
             1
-        } else if self.hp > 73.3 {
+        } else if self.hp > self.max_hp() / 3.0 {
             2
         } else {
             3
@@ -230,6 +239,22 @@ mod boss_tests {
         b.hit(80., true);
         assert_eq!(b.stage(), 3);
         assert_eq!(b.desired_realm(), Realm::Living);
+    }
+    #[test]
+    fn foe_health_and_phase_boundaries_share_one_maximum() {
+        for kind in [Kind::Sentinel, Kind::Wraith, Kind::HollowKing] {
+            let foe = Foe::new(Realm::Living, kind);
+            assert_eq!(foe.hp, foe.max_hp());
+        }
+        let mut king = Foe::new(Realm::Living, Kind::HollowKing);
+        king.hp = king.max_hp() * (2.0 / 3.0) + 0.01;
+        assert_eq!(king.stage(), 1);
+        king.hp = king.max_hp() * (2.0 / 3.0);
+        assert_eq!(king.stage(), 2);
+        king.hp = king.max_hp() / 3.0 + 0.01;
+        assert_eq!(king.stage(), 2);
+        king.hp = king.max_hp() / 3.0;
+        assert_eq!(king.stage(), 3);
     }
     #[test]
     fn king_accelerates_and_has_warning() {

@@ -3,6 +3,7 @@ use crate::controls::{Command as Input, Controls};
 use crate::{encounter::Encounter, hud::HudStatus, RealmWall, Run, Seal, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
+    config::{MAX_ENERGY, MAX_HEALTH},
     simulation::{Journey, Realm},
     world::{realm_index, Expedition, Progress},
 };
@@ -164,11 +165,11 @@ pub(crate) fn interact(
     };
     let (x, z) = (t.translation.x, t.translation.z);
     if world.route.claim_secret(run.0.realm, x, z) {
-        run.0.health = (run.0.health + 20.).min(100.);
-        run.0.energy = (run.0.energy + 30.).min(100.);
+        run.0.health = (run.0.health + 20.).min(MAX_HEALTH);
+        run.0.energy = (run.0.energy + 30.).min(MAX_ENERGY);
         status.notice = "Hidden memory recovered";
     } else if world.route.use_shrine(x, z) {
-        run.0.health = (run.0.health + 35.).min(100.);
+        run.0.health = (run.0.health + 35.).min(MAX_HEALTH);
         status.notice = "Sanctuary restored vitality";
     } else {
         status.notice = "No unused memory or sanctuary nearby";
