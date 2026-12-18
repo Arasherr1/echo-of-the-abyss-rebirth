@@ -19,3 +19,5 @@ Base: 8bb3bf17b05342c7b3621c7501afffe941f7c4ac. At preparation time all three ea
 Sources: https://bevy.org/learn/migration-guides/0-18-to-0-19/ ; https://github.com/bevyengine/bevy/blob/v0.19.0/Cargo.toml . Temporary branch-only resolver must be removed after verified lock commit. Next: 0.20 after validation.
 
 0.19.0 resolver succeeded in run 50200576653. Verified tracked Cargo.lock at dd86cd7ec675b9ea29723092c7f7b1e05cbe2d78. Temporary write-enabled workflow removed; normal read-only locked CI required on resulting head.
+
+Runtime update: base 0.16.1 launch smoke passed in run 50198845917 (title, prologue and arena; not full playthrough). 0.19 run 50200728303 failed native and WASM on E0560: DirectionalLight::shadows_enabled was renamed to shadow_maps_enabled. Corrected against upstream 0.19 and 0.20 sources, explicitly disabled contact shadows to preserve the low-graphics policy. Revalidation required.

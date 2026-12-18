@@ -368,11 +368,12 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
     c.spawn((
         DirectionalLight {
             illuminance: 5500.0,
-            shadows_enabled: !cfg!(any(
+            shadow_maps_enabled: !cfg!(any(
                 target_os = "android",
                 target_os = "ios",
                 target_arch = "wasm32"
             )) && std::env::var_os("ECHO_LOW_GRAPHICS").is_none(),
+            contact_shadows_enabled: false,
             ..default()
         },
         Transform::from_xyz(5.0, 10.0, 6.0).looking_at(Vec3::ZERO, Vec3::Y),
