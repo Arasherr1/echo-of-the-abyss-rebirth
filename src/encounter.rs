@@ -5,7 +5,7 @@ use crate::{blocked, features::GameplayDt, game_state::GameState, RealmWall, Run
 use bevy::prelude::*;
 use echo_rebirth::{
     combat::{Action, AttackPhase, Fighter, Foe, Impact, Kind, Phase, Strike},
-    config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT},
+    navigation::pursuit_step,
     simulation::Realm,
     world::{Region, REGIONS},
 };
@@ -268,17 +268,15 @@ pub(crate) fn update(
             continue;
         }
         if matches!(arena.foes[i].phase, Phase::Approach) && !nearby {
-            let step = delta.normalize_or_zero() * arena.foes[i].speed() * dt;
-            let mut p = t.translation;
-            p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
-            if !blocked(p, realm, region) {
-                t.translation.x = p.x;
-            }
-            p = t.translation;
-            p.z = (p.z + step.z).clamp(ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT);
-            if !blocked(p, realm, region) {
-                t.translation.z = p.z;
-            }
+            let (x, z) = pursuit_step(
+                region,
+                realm,
+                (t.translation.x, t.translation.z),
+                (hero.translation.x, hero.translation.z),
+                arena.foes[i].speed() * dt,
+            );
+            t.translation.x = x;
+            t.translation.z = z;
         }
         if impact {
             let damage = arena.foes[i].damage();
@@ -368,6 +366,61 @@ pub(crate) fn visuals(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wraith_rounds_a_wall_before_warning_and_striking() {
+        let mut app = App::new();
+        app.init_resource::<WorldState>()
+            .init_resource::<Encounter>()
+            .init_resource::<Run>()
+            .init_resource::<HudStatus>()
+            .insert_resource(GameplayDt(0.05))
+            .add_systems(Update, update);
+        let hero = Vec3::new(-2.35, 0., 0.);
+        let start = Vec3::new(-3.65, 0., 0.);
+        app.world_mut()
+            .spawn((Wanderer, Transform::from_translation(hero)));
+        let enemy = app
+            .world_mut()
+            .spawn((Enemy(1), Transform::from_translation(start)))
+            .id();
+        let inactive = app
+            .world_mut()
+            .spawn((Enemy(2), Transform::from_translation(start)))
+            .id();
+        let region = &REGIONS[0];
+        let health = app.world().resource::<Run>().0.health;
+        let foe = &app.world().resource::<Encounter>().foes[1];
+        assert!(start.distance(hero) < foe.reach());
+        assert!(!clear_between(start, hero, Realm::Living, region));
+
+        let mut previous = start;
+        for _ in 0..100 {
+            app.update();
+            let world = app.world();
+            let pos = world.get::<Transform>(enemy).unwrap().translation;
+            let foe = &world.resource::<Encounter>().foes[1];
+            assert_eq!(world.get::<Transform>(inactive).unwrap().translation, start);
+            assert_eq!(world.resource::<Run>().0.health, health);
+            assert!(clear_between(previous, pos, Realm::Living, region));
+            assert!(previous.distance(pos) <= foe.speed() * 0.05 + 1e-5);
+            previous = pos;
+            if matches!(foe.phase, Phase::Tell(_)) {
+                assert!(pos.distance(hero) < foe.reach());
+                assert!(clear_between(pos, hero, Realm::Living, region));
+                break;
+            }
+        }
+        let foe = &app.world().resource::<Encounter>().foes[1];
+        assert!(matches!(foe.phase, Phase::Tell(_)));
+        let damage = foe.damage();
+        for _ in 0..11 {
+            app.update();
+            let pos = app.world().get::<Transform>(enemy).unwrap().translation;
+            assert_eq!(pos, previous);
+        }
+        assert_eq!(app.world().resource::<Run>().0.health, health - damage);
+    }
 
     #[test]
     fn reset_uses_region_foe_descriptors_and_restores_transforms() {
