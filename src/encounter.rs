@@ -1,0 +1,154 @@
+//! Bevy adapter for the engine-independent combat model.
+use bevy::prelude::*;
+use crate::{Run,Wanderer,RealmWall,blocked};
+use crate::hud::HudStatus;
+use echo_rebirth::{combat::{Action,Fighter,Foe,Impact,Kind,Phase},simulation::Realm};
+
+const STARTS:[(Realm,Kind,f32,f32);3]=[
+    (Realm::Living,Kind::Sentinel,-5.,1.),
+    (Realm::Living,Kind::Wraith,5.,-1.),
+    (Realm::Hollow,Kind::Wraith,5.,2.5),
+];
+#[derive(Resource)]
+pub(crate) struct Encounter {
+    pub fighter:Fighter,
+    pub foes:[Foe;3],
+    pub dash_direction:Vec3,
+}
+impl Default for Encounter {
+    fn default()->Self {
+        Self {fighter:Fighter::default(),foes:STARTS.map(|(r,k,_,_)|Foe::new(r,k)),dash_direction:Vec3::Z}
+    }
+}
+impl Encounter {
+    pub fn remaining(&self)->usize {self.foes.iter().filter(|f|f.alive()).count()}
+    pub fn cleared(&self)->bool {self.remaining()==0}
+}
+#[derive(Component)]
+pub(crate) struct Enemy(usize);
+#[derive(Component)]
+pub(crate) struct Warning(usize);
+#[derive(Component)]
+pub(crate) struct Pulse;
+
+pub(crate) fn spawn(c:&mut Commands, meshes:&mut Assets<Mesh>,m:&mut Assets<StandardMaterial>) {
+    let cube=meshes.add(Cuboid::new(1.,1.,1.));
+    let sphere=meshes.add(Sphere::new(1.));
+    let ring=meshes.add(Cylinder::new(1.,0.035));
+    let stone=m.add(Color::srgb(0.19,0.25,0.27));
+    let void=m.add(Color::srgb(0.36,0.17,0.49));
+    let ivory=m.add(Color::srgb(0.89,0.84,0.70));
+    let amber=m.add(StandardMaterial{base_color:Color::srgb(0.92,0.54,0.16),emissive:LinearRgba::rgb(1.6,0.6,0.12),..default()});
+    let pulse=m.add(StandardMaterial{base_color:Color::srgb(0.45,0.9,0.78),emissive:LinearRgba::rgb(0.3,1.4,1.1),..default()});
+    for (i,(_,kind,x,z)) in STARTS.into_iter().enumerate() {
+        c.spawn((Enemy(i),Transform::from_xyz(x,0.,z),Visibility::Hidden))
+            .with_children(|p| {
+                let (mesh,mat,scale)=if kind==Kind::Sentinel {(&cube,&stone,Vec3::new(0.75,1.25,0.55))}else{(&sphere,&void,Vec3::new(0.37,0.53,0.35))};
+                p.spawn((Mesh3d(mesh.clone()),MeshMaterial3d(mat.clone()),Transform::from_xyz(0.,0.7,0.).with_scale(scale)));
+                p.spawn((Mesh3d(cube.clone()),MeshMaterial3d(ivory.clone()),Transform::from_xyz(0.,1.35,0.18).with_scale(Vec3::new(0.32,0.22,0.2))));
+                if kind==Kind::Sentinel {
+                    p.spawn((Mesh3d(cube.clone()),MeshMaterial3d(ivory.clone()),Transform::from_xyz(0.44,0.65,0.).with_scale(Vec3::new(0.19,0.84,0.57))));
+                }
+            });
+        c.spawn((Warning(i),Mesh3d(ring.clone()),MeshMaterial3d(amber.clone()),Transform::from_xyz(x,0.075,z).with_scale(Vec3::new(1.35,1.,1.35)),Visibility::Hidden));
+    }
+    c.spawn((Pulse,Mesh3d(ring),MeshMaterial3d(pulse),Transform::from_xyz(0.,0.09,0.).with_scale(Vec3::new(0.9,1.,0.9)),Visibility::Hidden));
+}
+
+pub(crate) fn reset(keys:Res<ButtonInput<KeyCode>>,mut arena:ResMut<Encounter>,mut enemies:Query<(&Enemy,&mut Transform)>) {
+    if !keys.just_pressed(KeyCode::KeyR){return;}
+    *arena=Encounter::default();
+    for (enemy,mut t) in &mut enemies {
+        let (_,_,x,z)=STARTS[enemy.0];t.translation=Vec3::new(x,0.,z);
+    }
+}
+fn planar(v:Vec3)->Vec3 {Vec3::new(v.x,0.,v.z)}
+fn clear_between(a:Vec3,b:Vec3,realm:Realm,walls:&Query<(&RealmWall,&Transform),Without<Wanderer>>)->bool {
+    (1..=8).all(|i|!blocked(a.lerp(b,i as f32/8.),realm,walls))
+}
+pub(crate) fn update(
+    keys:Res<ButtonInput<KeyCode>>,time:Res<Time>,mut run:ResMut<Run>,
+    mut arena:ResMut<Encounter>,mut status:ResMut<HudStatus>,
+    player:Query<&Transform,With<Wanderer>>,
+    walls:Query<(&RealmWall,&Transform),Without<Wanderer>>,
+    mut enemies:Query<(&Enemy,&mut Transform),(Without<Wanderer>,Without<RealmWall>)>,
+) {
+    if status.finished{return;}
+    let Ok(hero)=player.single()else{return;};
+    let dt=time.delta_secs().min(0.05);
+    let realm=run.0.realm;
+    let forward=hero.rotation*Vec3::Z;
+    let action=if keys.just_pressed(KeyCode::KeyK){Some(Action::Parry)}
+      else if keys.just_pressed(KeyCode::KeyL){Some(Action::Heavy)}
+      else if keys.just_pressed(KeyCode::KeyJ){Some(Action::Light)}else{None};
+    if let Some(action)=action {
+        if let Some(damage)=arena.fighter.begin(action) {
+            if damage>0. {
+                let reach=if action==Action::Heavy{1.95}else{1.55};
+                for (enemy,t) in &enemies {
+                    let delta=planar(t.translation-hero.translation);
+                    let foe=&mut arena.foes[enemy.0];
+                    if foe.alive() && foe.realm==realm && delta.length()<=reach &&
+                        (delta.length()<0.25 || delta.normalize_or_zero().dot(forward)>0.15) &&
+                        clear_between(hero.translation,t.translation,realm,&walls) {
+                        foe.hit(damage,action==Action::Heavy);
+                    }
+                }
+            }
+            status.notice=match action{Action::Light=>"Light echo",Action::Heavy=>"Heavy echo",_=>"Parry ready"};
+            status.notice_left=0.9;
+        }
+    }
+    for (enemy,mut t) in &mut enemies {
+        let i=enemy.0;
+        let delta=planar(hero.translation-t.translation);
+        let active=arena.foes[i].realm==realm;
+        let nearby=delta.length()<1.45 && clear_between(t.translation,hero.translation,realm,&walls);
+        let impact=arena.foes[i].advance(dt,active,nearby);
+        if !active || !arena.foes[i].alive(){continue;}
+        if matches!(arena.foes[i].phase,Phase::Approach) && !nearby {
+            let step=delta.normalize_or_zero()*arena.foes[i].speed()*dt;
+            let mut p=t.translation;
+            p.x=(p.x+step.x).clamp(-7.6,7.6);
+            if !blocked(p,realm,&walls){t.translation.x=p.x;}
+            p=t.translation;p.z=(p.z+step.z).clamp(-5.4,6.4);
+            if !blocked(p,realm,&walls){t.translation.z=p.z;}
+        }
+        if impact {
+            let damage=if arena.foes[i].kind==Kind::Sentinel{18.}else{11.};
+            match arena.fighter.receive(&mut run.0.health,damage) {
+                Impact::Parried=>{arena.foes[i].phase=Phase::Recover(1.5);status.notice="Perfect parry";}
+                Impact::Dodged=>status.notice="Evaded",
+                Impact::Hurt=>status.notice="Soul wounded",
+            }
+            status.notice_left=1.0;
+            if run.0.health<=0. {status.finished=true;break;}
+        }
+    }
+}
+pub(crate) fn visuals(
+    run:Res<Run>,arena:Res<Encounter>,status:Res<HudStatus>,
+    player:Query<&Transform,With<Wanderer>>,
+    mut set:ParamSet<(
+        Query<(&Enemy,&Transform,&mut Visibility)>,
+        Query<(&Warning,&mut Transform,&mut Visibility),Without<Wanderer>>,
+        Query<(&mut Transform,&mut Visibility),(With<Pulse>,Without<Wanderer>)>,
+    )>,
+) {
+    let mut positions=[Vec3::ZERO;3];
+    for (enemy,t,mut v) in &mut set.p0() {
+        let f=&arena.foes[enemy.0];positions[enemy.0]=t.translation;
+        *v=if f.alive()&&f.realm==run.0.realm{Visibility::Visible}else{Visibility::Hidden};
+    }
+    for (warning,mut t,mut v) in &mut set.p1() {
+        let f=&arena.foes[warning.0];
+        t.translation=positions[warning.0]+Vec3::Y*0.075;
+        *v=if !status.finished&&f.alive()&&f.realm==run.0.realm&&matches!(f.phase,Phase::Tell(_)){Visibility::Visible}else{Visibility::Hidden};
+    }
+    if let Ok(hero)=player.single(){
+        for (mut t,mut v) in &mut set.p2() {
+            t.translation=hero.translation+Vec3::Y*0.09;
+            *v=if !status.finished&&(arena.fighter.effect>0.||arena.fighter.parry>0.||arena.fighter.dash>0.){Visibility::Visible}else{Visibility::Hidden};
+        }
+    }
+}

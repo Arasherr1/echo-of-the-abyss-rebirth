@@ -1,6 +1,9 @@
 use bevy::prelude::*;
 mod art;
 mod hud;
+mod encounter;
+use encounter::Encounter;
+use echo_rebirth::combat::Action;
 use art::{RealmDecor, RealmLight};
 use hud::HudStatus;
 use echo_rebirth::simulation::{Journey, Realm};
@@ -27,6 +30,7 @@ fn main() {
         .insert_resource(ClearColor(Color::srgb(0.035, 0.047, 0.071)))
         .init_resource::<Run>()
         .init_resource::<HudStatus>()
+        .init_resource::<Encounter>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Genesis".into(),
@@ -36,7 +40,7 @@ fn main() {
             ..default()
         }))
         .add_systems(Startup, setup)
-        .add_systems(Update, (restart, movement, shift, seals, finish, presentation, art::animate, hud::refresh).chain())
+        .add_systems(Update, (restart, encounter::reset, movement, shift, encounter::update, seals, finish, presentation, art::animate, encounter::visuals, hud::refresh).chain())
         .run();
 }
 
@@ -47,6 +51,7 @@ fn setup(
 ) {
     art::build(&mut commands, &mut meshes, &mut materials);
     hud::build(&mut commands);
+    encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 
 fn blocked(p: Vec3, realm: Realm, walls: &Query<(&RealmWall, &Transform), Without<Wanderer>>) -> bool {
@@ -62,12 +67,14 @@ fn movement(
     time: Res<Time>,
     mut run: ResMut<Run>,
     status: Res<HudStatus>,
+    mut arena: ResMut<Encounter>,
     mut player: Query<&mut Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
     if status.finished { return; }
     let dt = time.delta_secs().min(0.05);
     run.0.tick(dt);
+    arena.fighter.tick(dt);
     let Ok(mut t) = player.single_mut() else { return };
     let mut d = Vec3::ZERO;
     if keys.pressed(KeyCode::KeyW) || keys.pressed(KeyCode::ArrowUp) { d.z -= 1.0; }
@@ -75,7 +82,12 @@ fn movement(
     if keys.pressed(KeyCode::KeyA) || keys.pressed(KeyCode::ArrowLeft) { d.x -= 1.0; }
     if keys.pressed(KeyCode::KeyD) || keys.pressed(KeyCode::ArrowRight) { d.x += 1.0; }
     let speed = if run.0.realm == Realm::Hollow { 4.4 } else { 4.0 };
-    let step = d.normalize_or_zero() * speed * dt;
+    if keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight) {
+        if arena.fighter.begin(Action::Dash).is_some() {
+            arena.dash_direction=if d.length_squared()>0. {d.normalize_or_zero()} else {t.rotation*Vec3::Z};
+        }
+    }
+    let step=if arena.fighter.dash>0. {arena.dash_direction*10.0*dt} else {d.normalize_or_zero()*speed*dt};
     if d.length_squared() > 0.0 {
         t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
     }
@@ -83,7 +95,7 @@ fn movement(
     p.x = (p.x + step.x).clamp(-7.6, 7.6);
     if !blocked(p, run.0.realm, &walls) { t.translation.x = p.x; }
     p = t.translation;
-    p.z = (p.z + step.z).clamp(if run.0.gate_open() { -6.4 } else { -5.4 }, 6.4);
+    p.z = (p.z + step.z).clamp(if run.0.gate_open() && arena.cleared() { -6.4 } else { -5.4 }, 6.4);
     if !blocked(p, run.0.realm, &walls) { t.translation.z = p.z; }
 }
 
@@ -91,10 +103,11 @@ fn shift(
     keys: Res<ButtonInput<KeyCode>>,
     mut run: ResMut<Run>,
     mut status: ResMut<HudStatus>,
+    arena: Res<Encounter>,
     player: Query<&Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished || !keys.just_pressed(KeyCode::Space) { return; }
+    if status.finished || arena.fighter.dash>0. || !keys.just_pressed(KeyCode::Space) { return; }
     let Ok(t) = player.single() else { return };
     let next = if run.0.realm == Realm::Living { Realm::Hollow } else { Realm::Living };
     let clear = !blocked(t.translation, next, &walls);
@@ -132,11 +145,12 @@ fn restart(
 
 fn finish(
     run: Res<Run>,
+    arena: Res<Encounter>,
     player: Query<&Transform, With<Wanderer>>,
     mut status: ResMut<HudStatus>,
 ) {
     if let Ok(t) = player.single() {
-        if run.0.can_finish(t.translation.x, t.translation.z) {
+        if !status.finished && arena.cleared() && run.0.can_finish(t.translation.x, t.translation.z) {
             status.finished = true;
         }
     }
@@ -144,6 +158,7 @@ fn finish(
 
 fn presentation(
     run: Res<Run>,
+    arena: Res<Encounter>,
     mut sets: ParamSet<(
         Query<(&RealmWall, &mut Visibility)>,
         Query<(&Seal, &mut Visibility)>,
@@ -161,7 +176,7 @@ fn presentation(
         *vis = if run.0.seals[i] { Visibility::Hidden } else { Visibility::Visible };
     }
     for mut vis in &mut sets.p2() {
-        *vis = if run.0.gate_open() { Visibility::Hidden } else { Visibility::Visible };
+        *vis = if run.0.gate_open() && arena.cleared() { Visibility::Hidden } else { Visibility::Visible };
     }
     for (decor, mut vis) in &mut sets.p3() {
         *vis = if decor.0 == run.0.realm { Visibility::Visible } else { Visibility::Hidden };
