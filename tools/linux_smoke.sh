@@ -216,9 +216,18 @@ press r
 await_match "region=0 realm=Living x=0.000 z=4.000 hp=100.000"
 press Escape
 screen Paused
-for key in F7 F8 F9 3 4; do
-    press "$key"
-done
+# Confirm every settings event before sending the next one.  Software Vulkan
+# can leave the main thread busy long enough for back-to-back synthetic key
+# events to be coalesced by X11, which made this assertion runner-dependent.
+press F7
+await_match 'profile=REBIRTH1|0|1|0|70|80|0,0,0 '
+press F8
+await_match 'profile=REBIRTH1|0|0|0|70|80|0,0,0 '
+press F9
+await_match 'profile=REBIRTH1|0|0|1|70|80|0,0,0 '
+press 3
+await_match 'profile=REBIRTH1|0|0|1|80|80|0,0,0 '
+press 4
 expect_profile "$custom"
 capture preferences
 cp "$profile" "$evidence/saved-profile.txt"
