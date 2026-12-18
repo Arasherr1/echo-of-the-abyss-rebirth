@@ -143,6 +143,6 @@ pub(crate) fn training(mut front:ResMut<Front>,i:Res<Immersion>,world:Res<WorldS
     let Ok(t)=hero.single()else{return;};
     let p=t.translation;let (moved,shifted)=prior.map_or((false,false),|(old,r)|(old.distance(p)>0.005&&old.distance(p)<1.,r!=run.0.realm));
     *prior=Some((p,run.0.realm));
-    if !i.story.playing()||world.map_open||status.finished||world.route.current!=0||front.block{return;}
+    if !i.story.playing()||world.map_open||status.finished||world.route.current!=0||front.block||front.request.is_some(){return;}
     lesson(&mut front,moved,shifted,arena.fighter.dash>0.,arena.fighter.effect>0.,arena.fighter.parry>0.);
 }

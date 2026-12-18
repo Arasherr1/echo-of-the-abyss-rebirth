@@ -106,7 +106,6 @@ pub(crate) fn update(
     }
     for (enemy,mut t) in &mut enemies {
         let i=enemy.0;
-        let delta=planar(hero.translation-t.translation);
         let desired=arena.foes[i].desired_realm();
         if arena.foes[i].alive()&&arena.foes[i].realm!=desired{
             // A deterministic safe fallback prevents an invisible boss trapped in the other wall.
@@ -114,6 +113,7 @@ pub(crate) fn update(
             arena.foes[i].realm=desired;arena.foes[i].phase=Phase::Recover(0.8);
             status.notice=if desired==Realm::Hollow{"The Hollow King crosses into the Hollow"}else{"The Hollow King returns to the Living"};status.notice_left=2.5;
         }
+        let delta=planar(hero.translation-t.translation);
         let active=arena.foes[i].realm==realm;
         let nearby=delta.length()<arena.foes[i].reach() && clear_between(t.translation,hero.translation,realm,&walls);
         let impact=arena.foes[i].advance(dt,active,nearby);

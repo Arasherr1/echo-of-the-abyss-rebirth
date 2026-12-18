@@ -39,3 +39,49 @@ jobs:
         with:
           name: echo-rebirth-vertical-slice-linux
           path: dist/
+  launch-smoke:
+    needs: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: echo-rebirth-vertical-slice-linux
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers libasound2t64 libudev1
+      - name: Launch title and enter the prologue
+        shell: bash
+        run: |
+          chmod +x dist/echo-rebirth
+          mkdir -p evidence
+          export XDG_DATA_HOME="$RUNNER_TEMP/echo-smoke-profile"
+          export WGPU_BACKEND=vulkan
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '
+            ./dist/echo-rebirth >evidence/game.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            window=""
+            for _ in $(seq 1 40); do
+              kill -0 "$pid"
+              window=$(xdotool search --name "Echo of the Abyss: Rebirth" 2>/dev/null | head -1 || true)
+              [ -n "$window" ] && break
+              sleep 1
+            done
+            test -n "$window"
+            sleep 5
+            kill -0 "$pid"
+            import -window "$window" evidence/title.png
+            xdotool windowfocus "$window" key 1
+            sleep 2
+            kill -0 "$pid"
+            import -window "$window" evidence/prologue.png
+            xdotool key Escape
+            sleep 3
+            kill -0 "$pid"
+            import -window "$window" evidence/arena.png
+            ! grep -q "panicked at" evidence/game.log
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: echo-rebirth-launch-evidence
+          path: evidence/
