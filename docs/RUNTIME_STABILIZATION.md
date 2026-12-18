@@ -10,11 +10,13 @@ The stabilization branch starts from main at `72bf862ba1061a269948971e02e662bdf3
 - [Previous main run 50202860976](https://github.com/arasher1200-pixel/echo-of-the-abyss-rebirth/actions/runs/50202860976) (`6e68cc37`): simulation, check, package and launch-smoke jobs passed. Title, prologue and arena images were captured. The logs report llvmpipe CPU rendering and no audio device; the screenshots are not a full playthrough or proof of GPU performance/audio.
 - Earlier launch smoke 50195545964 failed before screenshots because libxkbcommon-x11.so could not be loaded. Keep libxkbcommon-x11-0, libxkbcommon0 and libxcb-xkb1 in the Linux smoke job, check ldconfig, and retain logs/backtraces.
 
-## Acceptance gates for the candidate commit
+- [Phase 1 candidate push 50274293594](https://github.com/arasher1200-pixel/echo-of-the-abyss-rebirth/actions/runs/50274293594) and [PR 50274350486](https://github.com/arasher1200-pixel/echo-of-the-abyss-rebirth/actions/runs/50274350486) passed their intended gates for `56e02f2e`: independent simulation, fmt, Clippy, all-target tests, native/WASM checks, and Linux package/launch smoke on push. The launch evidence ZIP digest matched the published SHA-256; title, prologue and arena images were inspected. The log again reports llvmpipe software rendering and no audio device. PR #23 was merged as `e4757c145ba6675f0d49c1b326ed02d299a8428a`. The full playthrough, audio/device and performance gates remain open.
 
-- [ ] Independent simulation suite.
-- [ ] Formatting, Clippy, all-target Cargo tests (including Bevy adapter/state tests), locked native check and locked WASM check.
-- [ ] Linux release package and launch smoke on the exact candidate commit; inspect title/prologue/arena images and log.
+## Acceptance gates for the Phase 1 candidate commit
+
+- [x] Independent simulation suite.
+- [x] Formatting, Clippy, all-target Cargo tests (including Bevy adapter/state tests), locked native check and locked WASM check.
+- [x] Linux release package and launch smoke on the exact candidate commit; inspect title/prologue/arena images and log.
 - [ ] Rendered playthrough covering all three regions, both realms, blocked shifts, seal order, attack/dash/parry, memories, sanctuaries, pause/journal/map, retry, boss phases, victory and checkpoint clearing.
 - [ ] Save/load across process restart, new-journey confirmation, malformed storage, storage failure/retry, and settings.
 - [ ] Actual keyboard/gamepad/touch and audio on supported devices, WASM first-gesture playback, and performance/frame-pacing measurement.
@@ -27,3 +29,11 @@ The first three gates are the minimum for a verified technical baseline. The rem
 2. Address simulation time-step/input weaknesses and regression-test them separately.
 3. Introduce action timing and enemy navigation improvements in independently validated gameplay changes.
 4. Build one representative finished art/HUD slice and playtest it before expanding regions or upgrading the engine.
+
+## Phase 2A — Analog movement
+
+The input adapter already collects keyboard, gamepad and touch movement as a vector capped at unit length. The previous walk path normalized it again in `src/main.rs`, turning any accepted analog magnitude into full speed. Move the planar walking displacement rule into the independent simulation module: retain magnitudes from zero to one, cap larger vectors, retain Living 4.0 / Hollow 4.4 movement speed and preserve direction. A diagonal keyboard input must not exceed cardinal speed. Dash direction normalization, dash speed/timers, realm shift, collisions, input dead zones, save format, and engine dependencies are unchanged.
+
+Regression coverage: stationary input, partial cardinal and diagonal input, maximum diagonal speed, oversized input and both realm speed caps. The new candidate must pass the independent suite, fmt/Clippy, all-target tests, locked native/WASM checks, Linux package and rendered launch. On supported devices, verify a graded stick/touch drag, diagonal keyboard movement and fixed-speed directional dash. No new candidate/device validation is claimed before evidence exists.
+
+Time-step scheduling and action-edge buffering remain separate changes. Do not move this update path to FixedUpdate without defining input consumption, pause/realm transitions and collision-step policy.

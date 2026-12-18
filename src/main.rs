@@ -15,7 +15,7 @@ use echo_rebirth::combat::Action;
 use echo_rebirth::config::{
     ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT, OPEN_GATE_NORTH_LIMIT,
 };
-use echo_rebirth::simulation::{Journey, Realm};
+use echo_rebirth::simulation::{walking_delta, Journey, Realm};
 use echo_rebirth::world::Region;
 use encounter::Encounter;
 use expedition::WorldState;
@@ -109,11 +109,6 @@ fn movement(
         return;
     };
     let d = Vec3::new(keys.movement.x, 0., keys.movement.y);
-    let speed = if run.0.realm == Realm::Hollow {
-        4.4
-    } else {
-        4.0
-    };
     if keys.just_pressed(Input::Dash) {
         if arena.fighter.begin(Action::Dash).is_some() {
             arena.dash_direction = if d.length_squared() > 0. {
@@ -126,7 +121,8 @@ fn movement(
     let step = if arena.fighter.dash > 0. {
         arena.dash_direction * 10.0 * dt
     } else {
-        d.normalize_or_zero() * speed * dt
+        let (x, z) = walking_delta(run.0.realm, (d.x, d.z), dt);
+        Vec3::new(x, 0., z)
     };
     if d.length_squared() > 0.0 {
         t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
