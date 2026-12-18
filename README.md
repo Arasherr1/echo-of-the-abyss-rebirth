@@ -44,13 +44,60 @@ Awaken both seals in their matching realities (respect the region-specific seal 
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --locked --all-targets
-cargo test --locked --all-targets
+cargo clippy --locked --workspace --all-targets
+cargo test --locked --workspace --all-targets
 cargo check --locked --all-targets
 rustup target add wasm32-unknown-unknown
-cargo check --locked --target wasm32-unknown-unknown
+cargo check --locked -p echo-rebirth --target wasm32-unknown-unknown
 ```
 
 The [Genesis CI workflow](.github/workflows/ci.yml) also runs the independent simulation tests, packages a Linux release build after checks on pushes, and captures launch screenshots. A successful compile or launch smoke does not certify a full playthrough, hardware performance, audible sound, browser execution, mobile packaging, or device input.
 
 Keep Bevy pinned while stabilizing the current slice. Review the [runtime gates and evidence](docs/RUNTIME_STABILIZATION.md), [design brief](docs/DESIGN.md), [visual system](docs/VISUAL_SYSTEM.md), and [feature plugins](docs/FEATURE_PLUGINS.md). Engine migration, browser deployment, mobile packaging, final art and localization are separate validation milestones.
+
+## Optional Python development tools
+
+The root game defaults to Rust and Bevy. Cargo builds the game and dependency-free
+`crates/echo-core` by default. The desktop extension is opt-in even with
+`cargo test --locked --workspace`. No interpreter, wheel, generated audio or model is
+needed to build, run or package the game. Python tooling has a [separate workflow](.github/workflows/python.yml).
+
+From the repository root use Rust 1.100.1 and **CPython 3.12.16** on desktop.
+The interpreter pin lives in `crates/echo-py/.python-version`. On Windows use
+`.venv\\Scripts\\activate` in place of the POSIX activation line.
+
+```sh
+python3.12 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r tools/requirements.txt
+maturin build --release --locked -m crates/echo-py/Cargo.toml -o dist
+python -m pip install --force-reinstall dist/echo_py-*.whl
+python tools/data.py --check
+python -m unittest discover -s tools
+python tools/balance.py --count 2000 --seed 271828 --log dist/trials.jsonl > dist/balance.csv
+python tools/telemetry.py dist/trials.jsonl
+```
+
+Rebuild and reinstall the wheel after Rust or data changes. Open the
+[executed notebook](analysis/balance.ipynb) in a notebook editor with this
+environment as its kernel, or inspect the [baseline CSV](analysis/balance.csv).
+The notebook reruns the simulation in memory. For a quick check use `--count 10`.
+
+- Edit `data/design.json`, run `python tools/data.py` and commit the source and
+  regenerated `crates/echo-core/data/*.json` together. Rust reads those tables
+  at compile time. Validate with `python tools/data.py --check` and
+  `cargo test --locked --workspace`.
+- Run `python tools/audio.py` to generate and verify 13 mono 22.05 kHz PCM16
+  WAVs. To audition on desktop run
+  `ECHO_AUDIO_DIR=assets/generated/audio cargo run --locked -p echo-rebirth`.
+  Missing or mismatched files fall back to synthesized cues.
+- Optionally run `blender -b --factory-startup --python-exit-code 1 --python tools/shrine.py`
+  in Blender 4.3.2 to export `assets/generated/models/shrine.glb`.
+  Use `cargo check --locked -p echo-rebirth --features gltf` to check loader support.
+  The scene still uses procedural props.
+- `python tools/release.py` creates a native release ZIP and SHA-256 sidecar
+  in `dist/`. Use `--debug` for a development package. Normal Cargo release
+  builds and Genesis CI remain independent.
+
+See the [decision and experiment notes](docs/PYTHON_TOOLING.md) for scope,
+file formats, policy assumptions and platform tradeoffs.
