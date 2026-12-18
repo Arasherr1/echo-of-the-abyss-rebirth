@@ -43,7 +43,7 @@ pub fn build(c:&mut Commands) {
       });
     c.spawn((Node{position_type:PositionType::Absolute,bottom:Val::Px(20.0),left:Val::Px(20.0),padding:UiRect::all(Val::Px(10.0)),flex_direction:FlexDirection::Column,row_gap:Val::Px(4.0),..default()},BackgroundColor(dark)))
       .with_children(|p| {
-        p.spawn((Text::new("WASD Move  |  SPACE Realm  |  SHIFT Dash\nJ Light  |  L Heavy  |  K Parry  |  E Interact\nM Route  |  R Retry region  |  N New journey"),TextFont{font_size:14.0,..default()},TextColor(ivory)));
+        p.spawn((Text::new("WASD Move  |  SPACE Realm  |  SHIFT Dash\nJ Light  |  L Heavy  |  K Parry  |  E Interact\nM Route  |  C Journal  |  R Retry  |  N New"),TextFont{font_size:14.0,..default()},TextColor(ivory)));
         p.spawn((Notice,Text::new("Recover both seals and clear both realities."),TextFont{font_size:14.0,..default()},TextColor(gold)));
       });
     c.spawn((Outcome,Node{position_type:PositionType::Absolute,left:Val::Percent(0.0),right:Val::Percent(0.0),top:Val::Percent(38.0),padding:UiRect::all(Val::Px(22.0)),justify_content:JustifyContent::Center,..default()},BackgroundColor(dark),Visibility::Hidden))
@@ -74,7 +74,7 @@ pub(crate) fn refresh(
             if living {"LIVING / CIRCLE".to_owned()} else {"HOLLOW / DIAMOND".to_owned()}
         } else if energy.is_some() {format!("SOUL {:.0} / 100",run.0.energy)}
         else if combat.is_some() {format!("VITALITY {:.0} / 100\nSTAMINA {:.0} / 100  |  COMBO {}",run.0.health,arena.fighter.stamina,arena.fighter.combo)}
-        else if outcome_text.is_some() {if run.0.health<=0. {"THE SOUL IS LOST\nR Retry region | N New journey".to_owned()} else {"THE GATE REMEMBERS\nJourney complete — press R to return".to_owned()}}
+        else if outcome_text.is_some() {if run.0.health<=0. {"THE SOUL IS LOST\nR Retry region | N New journey".to_owned()} else {format!("THE GATE REMEMBERS\n{}\nN  New journey",echo_rebirth::narrative::ending(world.route.secrets.iter().filter(|v|**v).count()))}}
         else if objective.is_some() {format!("SEALS {} / 2  |  FOES {}\n{}",run.0.seals.iter().filter(|s|**s).count(),arena.remaining(),if run.0.gate_open()&&arena.cleared() {"Enter the northern gate"} else {"Recover both seals; clear the arena"})}
         else if notice.is_some() {if status.notice_left>0.0 {status.notice.to_owned()} else {world.route.region().first.map_or("Find both seals; E at sanctuary or hidden memory.",|r|if r==Realm::Living{"Awaken the Living seal first."}else{"Awaken the Hollow seal first."}).to_owned()}}
         else {continue};

@@ -17,3 +17,6 @@ The engine is deliberately pinned to a known API baseline. Upgrade only with val
 
 ## Living Worlds
 Three sequential regions, distinct realm-wall layouts, ordered seals, optional hidden memories, one-use sanctuaries, and a paused route panel (M). E interacts; R retries the current region from its entry with restored resources; N starts a new expedition. Checkpoints are in-memory only; exiting the process loses progress. Art remains procedural.
+
+## Immersion
+Original procedural ambient score (Living, Hollow, tension layers), spatial cues and footsteps, skippable three-panel prologue, unlocked memory journal, discovery-dependent ending text, character motion and motes. Enter advances prologue; Esc skips; C opens journal; F7 music, F8 effects, F9 reduced motion. Journal and intro pause gameplay. Audio is synthesized in Rust at startup, no external samples. Native audio and WASM autoplay must be tested on devices; no recorded voice or final cinematic assets.
