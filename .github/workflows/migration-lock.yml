@@ -1,0 +1,37 @@
+name: Resolve Bevy 0.17 migration lock
+on:
+  push:
+    branches: [migration/bevy-0.17]
+permissions:
+  contents: read
+jobs:
+  resolve:
+    if: github.repository == 'arasher1200-pixel/echo-of-the-abyss-rebirth'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: migration/bevy-0.17
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt
+      - name: Resolve pinned engine and commit lock
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          cargo update -p bevy --precise 0.17.3
+          cargo fmt --all
+          cargo metadata --locked --no-deps --format-version 1 >/dev/null
+          git add Cargo.lock src
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "build: resolve Bevy 0.17.3 Cargo.lock"
+          git push origin HEAD:refs/heads/migration/bevy-0.17
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: migration-lock
+          path: Cargo.lock
