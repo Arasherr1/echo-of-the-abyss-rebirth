@@ -9,10 +9,10 @@ name = "echo_py"
 crate-type = ["cdylib", "rlib"]
 
 [features]
-bindings = ["dep:pyo3"]
+bindings = ["dep:pyo3", "dep:echo-core"]
 
 [dependencies]
-echo-core = { path = "../echo-core" }
+echo-core = { path = "../echo-core", optional = true }
 
 [target.'cfg(not(any(target_family = "wasm", target_os = "ios", target_os = "android")))'.dependencies]
 pyo3 = { version = "=0.27.2", optional = true, features = ["abi3-py312"] }
