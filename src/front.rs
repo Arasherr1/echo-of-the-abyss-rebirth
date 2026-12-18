@@ -222,6 +222,18 @@ pub(crate) fn input(
         None => {}
     }
 }
+pub(crate) fn sync_checkpoint(front: &mut Front, world: &WorldState, screen: GameState) {
+    if screen.has_expedition() && front.request.is_none() && !world.dirty {
+        let desired = if screen == GameState::Victory {
+            None
+        } else {
+            Some(&world.route)
+        };
+        if front.profile.checkpoint.as_ref() != desired {
+            front.profile.checkpoint = desired.cloned();
+        }
+    }
+}
 pub(crate) fn save(
     mut front: ResMut<Front>,
     time: Res<Time>,
@@ -232,16 +244,7 @@ pub(crate) fn save(
     front.profile.music = i.music;
     front.profile.effects = i.sfx;
     front.profile.reduced = i.reduced;
-    if screen.get().has_expedition() && front.request.is_none() && !world.dirty {
-        let desired = if *screen.get() == GameState::Victory {
-            None
-        } else {
-            Some(&world.route)
-        };
-        if front.profile.checkpoint.as_ref() != desired {
-            front.profile.checkpoint = desired.cloned();
-        }
-    }
+    sync_checkpoint(&mut front, &world, *screen.get());
     front.dirty = front.profile != front.last;
     if !front.dirty {
         return;

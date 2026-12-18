@@ -1,6 +1,8 @@
 use crate::controls::{Command as Input, Controls};
 use bevy::prelude::*;
 mod art;
+#[cfg(test)]
+mod campaign_test;
 mod controls;
 mod encounter;
 mod expedition;
@@ -9,6 +11,8 @@ mod front;
 mod game_state;
 mod hud;
 mod immersion;
+#[cfg(target_os = "linux")]
+mod qa;
 mod soundscape;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::battle::Shift;
@@ -38,8 +42,8 @@ struct Seal(Realm);
 struct Gate;
 
 fn main() {
-    App::new()
-        .insert_resource(ClearColor(Color::srgb(0.035, 0.047, 0.071)))
+    let mut app = App::new();
+    app.insert_resource(ClearColor(Color::srgb(0.035, 0.047, 0.071)))
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Vertical Slice".into(),
@@ -57,8 +61,10 @@ fn main() {
             features::AudioPlugin,
             features::FrontPlugin,
             features::InputPlugin,
-        ))
-        .run();
+        ));
+    #[cfg(target_os = "linux")]
+    qa::enable(&mut app);
+    app.run();
 }
 
 fn setup_world(
