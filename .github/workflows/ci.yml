@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - run: rustc --edition=2021 --test src/simulation.rs -o /tmp/genesis-simulation
+      - run: rustc --edition=2021 --test src/lib.rs -o /tmp/genesis-simulation
       - run: /tmp/genesis-simulation
   check:
     runs-on: ubuntu-latest
