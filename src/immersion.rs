@@ -87,7 +87,19 @@ pub(crate) struct AudioHint;
 #[derive(Component)]
 pub(crate) struct HeroPart {
     pub base: Vec3,
-    pub index: usize,
+    pub kind: HeroMotion,
+}
+#[derive(Clone, Copy)]
+pub(crate) enum HeroMotion {
+    Body,
+    Cloak,
+    Arm(f32),
+    Foot(f32),
+}
+impl HeroPart {
+    pub fn new(base: Vec3, kind: HeroMotion) -> Self {
+        Self { base, kind }
+    }
 }
 #[derive(Component)]
 pub(crate) struct Mote {
@@ -268,43 +280,67 @@ pub(crate) fn motion(
         *clock += time.delta_secs().min(MAX_FRAME_DT);
     }
     let t = *clock;
+    let moving = moving && !i.reduced;
     for (part, mut tr) in &mut parts {
-        tr.translation = part.base;
-        tr.rotation = Quat::IDENTITY;
-        if i.reduced || !active {
+        // Freeze the pose beneath overlays; in reduced mode keep semantic
+        // attack/parry stances without gait, sway or idle bobbing.
+        if !active && !i.reduced {
             continue;
         }
-        let gait = if moving {
+        tr.translation = part.base;
+        tr.rotation = Quat::IDENTITY;
+        let gait = if i.reduced {
+            0.
+        } else if moving {
             (t * 11.).sin() * 0.055
         } else {
             (t * 2.).sin() * 0.012
         };
         tr.translation.y += gait;
-        if part.index == 5 {
-            tr.rotation = Quat::from_rotation_x(if arena.fighter.dash > 0. {
-                -0.5
-            } else {
-                (t * 5.).sin() * 0.08
-            });
-        }
-        if part.index == 6 || part.index == 7 {
-            tr.rotation =
-                Quat::from_rotation_z(if arena.fighter.attack_phase() == AttackPhase::Windup {
-                    -0.28
-                } else if arena.fighter.attack_phase() == AttackPhase::Active {
-                    0.36
-                } else if arena.fighter.parry > 0. {
-                    0.22
+        match part.kind {
+            HeroMotion::Body => {
+                if arena.fighter.dash > 0. {
+                    tr.rotation = Quat::from_rotation_x(0.24);
+                }
+            }
+            HeroMotion::Cloak => {
+                tr.rotation = Quat::from_rotation_x(if arena.fighter.dash > 0. {
+                    -0.75
+                } else if moving {
+                    -0.24 + (t * 11.).sin() * 0.09
                 } else {
-                    0.
+                    -0.06
                 });
-        }
-        if part.index >= 8 {
-            tr.translation.z += if moving {
-                (t * 11. + part.index as f32 * std::f32::consts::PI).sin() * 0.12
-            } else {
-                0.
-            };
+            }
+            HeroMotion::Arm(side) => {
+                let phase = arena.fighter.attack_phase();
+                let (yaw, pitch) = if arena.fighter.parry > 0. {
+                    (-side * 0.55, -0.7)
+                } else if side > 0. {
+                    match phase {
+                        AttackPhase::Windup => (0.98, -0.72),
+                        AttackPhase::Active => (-0.72, -0.13),
+                        AttackPhase::Recovery => (-0.30, 0.14),
+                        AttackPhase::Idle => {
+                            (0.22, if moving { (t * 11.).sin() * 0.16 } else { 0.0 })
+                        }
+                    }
+                } else {
+                    (
+                        side * 0.14,
+                        if moving { -(t * 11.).sin() * 0.26 } else { 0.0 },
+                    )
+                };
+                tr.rotation = Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch);
+            }
+            HeroMotion::Foot(side) => {
+                if moving {
+                    let step = (t * 11.).sin() * side;
+                    tr.translation.z += step * 0.18;
+                    tr.translation.y += step.max(0.) * 0.07;
+                    tr.rotation = Quat::from_rotation_x(step * 0.22);
+                }
+            }
         }
     }
     for (m, mut tr, mut v) in &mut motes {
@@ -319,5 +355,52 @@ pub(crate) fn motion(
                 (t * 0.65 + m.phase).sin() * 0.35,
                 (t * 0.4 + m.phase).cos() * 0.3,
             );
+    }
+}
+
+#[cfg(test)]
+mod presentation_tests {
+    use super::*;
+    use bevy::state::app::StatesPlugin;
+    use echo_rebirth::combat::Action;
+
+    #[test]
+    fn reduced_motion_preserves_semantic_attack_pose_without_idle_motion() {
+        let mut app = App::new();
+        app.add_plugins(StatesPlugin)
+            .init_state::<GameState>()
+            .init_resource::<Time>()
+            .init_resource::<Run>()
+            .init_resource::<Encounter>()
+            .init_resource::<Immersion>()
+            .add_systems(Update, motion);
+        app.world_mut().resource_mut::<Immersion>().reduced = true;
+        app.world_mut().spawn((Wanderer, Transform::default()));
+        let origin = Vec3::new(0.34, 0.91, 0.);
+        let arm = app
+            .world_mut()
+            .spawn((
+                HeroPart::new(origin, HeroMotion::Arm(1.)),
+                Transform::from_translation(origin),
+            ))
+            .id();
+        app.world_mut()
+            .resource_mut::<NextState<GameState>>()
+            .set(GameState::Playing);
+        app.update();
+        let idle = *app.world().get::<Transform>(arm).unwrap();
+        app.world_mut()
+            .resource_mut::<Encounter>()
+            .fighter
+            .resolve_input(Some(Action::Light));
+        app.update();
+        let tell = *app.world().get::<Transform>(arm).unwrap();
+        assert_eq!(tell.translation, origin);
+        assert_ne!(tell.rotation, idle.rotation);
+        app.update();
+        assert_eq!(
+            app.world().get::<Transform>(arm).unwrap().rotation,
+            tell.rotation
+        );
     }
 }
