@@ -5,6 +5,7 @@ mod encounter;
 mod expedition;
 mod immersion;
 mod soundscape;
+mod front;
 use expedition::WorldState;
 use encounter::Encounter;
 use echo_rebirth::combat::Action;
@@ -37,16 +38,17 @@ fn main() {
         .init_resource::<Encounter>()
         .init_resource::<WorldState>()
         .init_resource::<immersion::Immersion>()
+        .init_resource::<front::Front>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
-                title: "Echo of the Abyss: Rebirth — Genesis".into(),
+                title: "Echo of the Abyss: Rebirth — Vertical Slice".into(),
                 resolution: (1280.0, 720.0).into(),
                 ..default()
             }),
             ..default()
         }))
-        .add_systems(Startup, (setup, soundscape::setup))
-        .add_systems(Update, (immersion::input, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact).chain().run_if(immersion::playing), presentation, expedition::visibility, art::animate, encounter::visuals, immersion::motion, hud::refresh, immersion::text, soundscape::update).chain())
+        .add_systems(Startup, (setup, soundscape::setup, front::apply_initial))
+        .add_systems(Update, (front::input, immersion::input, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact).chain().run_if(immersion::playing), presentation, expedition::visibility, art::animate, encounter::visuals, immersion::motion, hud::refresh, immersion::text, soundscape::update, front::training, front::save, front::ui).chain())
         .run();
 }
 
@@ -58,6 +60,7 @@ fn setup(
     art::build(&mut commands, &mut meshes, &mut materials);
     hud::build(&mut commands);
     immersion::build(&mut commands);
+    front::build(&mut commands);
     encounter::spawn(&mut commands, &mut meshes, &mut materials);
 }
 

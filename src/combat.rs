@@ -60,7 +60,7 @@ impl Fighter {
     }
 }
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
-pub enum Kind { Sentinel, Wraith }
+pub enum Kind { Sentinel, Wraith, HollowKing }
 #[derive(Clone,Copy,Debug,PartialEq)]
 pub enum Phase { Approach, Tell(f32), Recover(f32) }
 #[derive(Clone,Debug)]
@@ -69,10 +69,14 @@ pub struct Foe {
 }
 impl Foe {
     pub fn new(realm:Realm,kind:Kind)->Self {
-        Self {realm,kind,hp:if kind==Kind::Sentinel {85.}else{52.},phase:Phase::Approach}
+        Self {realm,kind,hp:match kind{Kind::Sentinel=>85.,Kind::Wraith=>52.,Kind::HollowKing=>220.},phase:Phase::Approach}
     }
     pub fn alive(&self)->bool {self.hp>0.}
-    pub fn speed(&self)->f32 {if self.kind==Kind::Sentinel {1.65}else{2.55}}
+    pub fn stage(&self)->u8{if self.kind!=Kind::HollowKing||self.hp>146.7{1}else if self.hp>73.3{2}else{3}}
+    pub fn desired_realm(&self)->Realm{if self.kind==Kind::HollowKing&&self.stage()==2{Realm::Hollow}else if self.kind==Kind::HollowKing{Realm::Living}else{self.realm}}
+    pub fn speed(&self)->f32 {match self.kind{Kind::Sentinel=>1.65,Kind::Wraith=>2.55,Kind::HollowKing=>1.5+0.35*self.stage()as f32}}
+    pub fn reach(&self)->f32{if self.kind==Kind::HollowKing{1.75+0.15*self.stage()as f32}else{1.45}}
+    pub fn damage(&self)->f32{match self.kind{Kind::Sentinel=>18.,Kind::Wraith=>11.,Kind::HollowKing=>15.+4.*self.stage()as f32}}
     pub fn hit(&mut self, damage:f32, heavy:bool) {
         let guarded=self.kind==Kind::Sentinel && matches!(self.phase,Phase::Approach) && !heavy;
         self.hp=(self.hp-damage.max(0.)*if guarded{0.5}else{1.}).max(0.);
@@ -82,8 +86,8 @@ impl Foe {
         if !active || !self.alive() {self.phase=Phase::Approach;return false;}
         let dt=dt.max(0.);
         self.phase=match self.phase {
-            Phase::Approach if nearby=>Phase::Tell(if self.kind==Kind::Sentinel{0.78}else{0.52}),
-            Phase::Tell(t) if t<=dt=>{self.phase=Phase::Recover(0.9);return nearby;},
+            Phase::Approach if nearby=>Phase::Tell(match self.kind{Kind::Sentinel=>0.78,Kind::Wraith=>0.52,Kind::HollowKing=>1.05-0.15*self.stage()as f32}),
+            Phase::Tell(t) if t<=dt=>{self.phase=Phase::Recover(if self.kind==Kind::HollowKing{1.35-0.15*self.stage()as f32}else{0.9});return nearby;},
             Phase::Tell(t)=>Phase::Tell(t-dt),
             Phase::Recover(t) if t<=dt=>Phase::Approach,
             Phase::Recover(t)=>Phase::Recover(t-dt),
@@ -91,6 +95,12 @@ impl Foe {
         };
         false
     }
+}
+#[cfg(test)]
+mod boss_tests{
+    use super::*;
+    #[test]fn king_has_three_realm_phases(){let mut b=Foe::new(Realm::Living,Kind::HollowKing);assert_eq!(b.stage(),1);b.hit(80.,true);assert_eq!(b.stage(),2);assert_eq!(b.desired_realm(),Realm::Hollow);b.hit(80.,true);assert_eq!(b.stage(),3);assert_eq!(b.desired_realm(),Realm::Living);}
+    #[test]fn king_accelerates_and_has_warning(){let mut b=Foe::new(Realm::Living,Kind::HollowKing);let speed=b.speed();assert!(!b.advance(0.1,true,true));assert!(matches!(b.phase,Phase::Tell(_)));b.hit(160.,true);assert!(b.speed()>speed);assert!(b.reach()>1.75);}
 }
 #[cfg(test)]
 mod tests {
