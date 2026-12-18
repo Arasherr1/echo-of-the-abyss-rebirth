@@ -82,6 +82,7 @@ fn main() {
             )
                 .chain(),
         )
+        .add_systems(Update, smoke_trace.after(controls::visibility))
         .run();
 }
 
@@ -147,7 +148,7 @@ fn movement(
     let step = if arena.fighter.dash > 0. {
         arena.dash_direction * 10.0 * dt
     } else {
-        d.normalize_or_zero() * speed * dt
+        d.clamp_length_max(1.0) * speed * dt
     };
     if d.length_squared() > 0.0 {
         t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
@@ -289,4 +290,46 @@ fn presentation(
         Realm::Living => Color::srgb(0.035, 0.07, 0.08),
         Realm::Hollow => Color::srgb(0.07, 0.035, 0.10),
     };
+}
+
+
+/// Opt-in state evidence for the Linux integration smoke. No gameplay mutation.
+fn smoke_trace(
+    front: Res<front::Front>,
+    immersion: Res<immersion::Immersion>,
+    world: Res<WorldState>,
+    run: Res<Run>,
+    status: Res<HudStatus>,
+    mut previous: Local<Option<String>>,
+    mut enabled: Local<Option<bool>>,
+) {
+    if !*enabled.get_or_insert_with(|| std::env::var_os("ECHO_SMOKE_TRACE").is_some()) {
+        return;
+    }
+    let screen = if front.menu {
+        if front.in_run { "pause" } else { "title" }
+    } else if !immersion.story.started {
+        "prologue"
+    } else if status.finished {
+        "outcome"
+    } else if immersion.story.journal {
+        "journal"
+    } else if world.map_open {
+        "map"
+    } else {
+        "arena"
+    };
+    let state = format!(
+        "screen={} realm={:?} region={} checkpoint={} music={} pending={}",
+        screen,
+        run.0.realm,
+        world.route.current + 1,
+        front.profile.checkpoint.is_some(),
+        immersion.music,
+        front.request.is_some()
+    );
+    if previous.as_ref() != Some(&state) {
+        info!("ECHO_SMOKE {}", state);
+        *previous = Some(state);
+    }
 }
