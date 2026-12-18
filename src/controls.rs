@@ -67,8 +67,12 @@ pub(crate) struct Controls {
 }
 impl Controls {
     pub(crate) fn clear(&mut self) {
-        self.edges.clear();
+        self.clear_edges();
         self.movement = Vec2::ZERO;
+    }
+
+    pub(crate) fn clear_edges(&mut self) {
+        self.edges.clear();
     }
     pub fn just_pressed(&self, c: Command) -> bool {
         self.edges.contains(&c)

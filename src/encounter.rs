@@ -2,11 +2,11 @@
 use crate::controls::{Command as Input, Controls};
 use crate::expedition::WorldState;
 use crate::hud::HudStatus;
-use crate::{blocked, game_state::GameState, RealmWall, Run, Wanderer};
+use crate::{blocked, features::GameplayDt, game_state::GameState, RealmWall, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
     combat::{Action, Fighter, Foe, Impact, Kind, Phase},
-    config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT},
+    config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT},
     simulation::Realm,
     world::{Region, REGIONS},
 };
@@ -148,7 +148,7 @@ fn clear_between(a: Vec3, b: Vec3, realm: Realm, region: &Region) -> bool {
 }
 pub(crate) fn update(
     keys: Res<Controls>,
-    time: Res<Time>,
+    time: Res<GameplayDt>,
     mut run: ResMut<Run>,
     mut arena: ResMut<Encounter>,
     mut status: ResMut<HudStatus>,
@@ -159,7 +159,7 @@ pub(crate) fn update(
     let Ok(hero) = player.single() else {
         return;
     };
-    let dt = time.delta_secs().min(MAX_FRAME_DT);
+    let dt = time.0;
     let realm = run.0.realm;
     let region = world.route.region();
     let forward = hero.rotation * Vec3::Z;
