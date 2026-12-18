@@ -6,3 +6,10 @@ Acceptance: fmt, Clippy, locked Cargo tests and 32 independent simulation tests,
 Next checkpoints: 0.18, 0.19, 0.20 only after the previous checkpoint is validated. Inspect official guides and exact dependency features. Preserve independent simulation and profile compatibility. Device tests and profiling remain separate gates. No claim that this branch currently compiles or runs until CI returns.
 
 Resolver succeeded (run 50199079699). Cargo.lock verified at 17417896b0f8924b9210e9fd6863d5876b3b87c6, with Bevy 0.17.3. The temporary write-enabled resolver has been removed. Normal locked CI is required on this final head.
+
+## Checkpoint 2 — 0.18.1 candidate
+Base 12bf5d216d15ad3a3e073d340285b0c220e91c08. At preparation time 0.16 and 0.17 simulation, tracked lock, fmt and Clippy succeeded; full native/WASM and launch still pending. Parallel draft candidate only: do not merge or declare 0.17 validated until its full gates pass. Bevy 0.18.1 explicitly enables keyboard/mouse/touch/gamepad input features per https://bevy.org/learn/migration-guides/0-17-to-0-18/ and exact upstream Cargo manifest. Reviewed ambient light split and Node border radius change; current sources do not use those APIs. Analog movement preserves magnitude instead of normalizing any nonzero stick to full speed. No change to campaign/save format.
+
+State-aware Linux smoke: opt-in ECHO_SMOKE_TRACE emits only transitions, isolated ECHO_DATA_DIR, asserts title → prologue → arena → Hollow → map → journal → pause, music preference on disk and continued run after process relaunch; captures nine screenshots. This verifies application state, not pixels, frame rate or full gameplay. Review screenshots and test actual hardware separately. The temporary resolver generates the actual lock and formatting; remove after verified commit, re-run locked CI. 0.19/0.20 remain open.
+
+0.18.1 resolver succeeded in run 50199885037. Verified tracked Cargo.lock at c4001da0e486e4e66f1bb514e8f3f2de48e236d4. Temporary write-enabled workflow removed; normal read-only locked CI required on resulting head.
