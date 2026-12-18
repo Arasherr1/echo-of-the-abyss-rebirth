@@ -3,6 +3,7 @@ use crate::controls::{Command as Input, Controls};
 use crate::{encounter::Encounter, expedition::WorldState, hud::HudStatus, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
+    config::MAX_FRAME_DT,
     narrative::{Story, INTRO, MEMORIES},
     simulation::Realm,
 };
@@ -257,7 +258,7 @@ pub(crate) fn motion(
     *previous = Some(h.translation);
     let active = !front.menu && i.story.playing() && !world.map_open && !status.finished;
     if active && !i.reduced {
-        *clock += time.delta_secs().min(0.05);
+        *clock += time.delta_secs().min(MAX_FRAME_DT);
     }
     let t = *clock;
     for (part, mut tr) in &mut parts {

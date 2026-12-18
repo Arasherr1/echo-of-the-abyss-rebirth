@@ -10,6 +10,10 @@ mod immersion;
 mod soundscape;
 use art::{RealmDecor, RealmLight};
 use echo_rebirth::combat::Action;
+use echo_rebirth::config::{
+    ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, COLLISION_MARGIN, MAX_FRAME_DT,
+    OPEN_GATE_NORTH_LIMIT,
+};
 use echo_rebirth::simulation::{Journey, Realm};
 use encounter::Encounter;
 use expedition::WorldState;
@@ -105,8 +109,8 @@ fn blocked(
 ) -> bool {
     walls.iter().any(|(wall, t)| {
         wall.0 == realm
-            && (p.x - t.translation.x).abs() < t.scale.x / 2.0 + 0.32
-            && (p.z - t.translation.z).abs() < t.scale.z / 2.0 + 0.32
+            && (p.x - t.translation.x).abs() < t.scale.x / 2.0 + COLLISION_MARGIN
+            && (p.z - t.translation.z).abs() < t.scale.z / 2.0 + COLLISION_MARGIN
     })
 }
 
@@ -123,7 +127,7 @@ fn movement(
     if status.finished || world.map_open {
         return;
     }
-    let dt = time.delta_secs().min(0.05);
+    let dt = time.delta_secs().min(MAX_FRAME_DT);
     run.0.tick(dt);
     arena.fighter.tick(dt);
     let Ok(mut t) = player.single_mut() else {
@@ -153,18 +157,18 @@ fn movement(
         t.rotation = Quat::from_rotation_y(d.x.atan2(d.z));
     }
     let mut p = t.translation;
-    p.x = (p.x + step.x).clamp(-7.6, 7.6);
+    p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
     if !blocked(p, run.0.realm, &walls) {
         t.translation.x = p.x;
     }
     p = t.translation;
     p.z = (p.z + step.z).clamp(
         if run.0.gate_open() && arena.cleared() {
-            -6.4
+            OPEN_GATE_NORTH_LIMIT
         } else {
-            -5.4
+            ARENA_NORTH_LIMIT
         },
-        6.4,
+        ARENA_SOUTH_LIMIT,
     );
     if !blocked(p, run.0.realm, &walls) {
         t.translation.z = p.z;
@@ -289,4 +293,36 @@ fn presentation(
         Realm::Living => Color::srgb(0.035, 0.07, 0.08),
         Realm::Hollow => Color::srgb(0.07, 0.035, 0.10),
     };
+}
+
+#[cfg(test)]
+mod adapter_tests {
+    use super::*;
+
+    #[test]
+    fn collision_respects_shared_margin_and_realm() {
+        let mut app = App::new();
+        app.world_mut().spawn((
+            RealmWall(Realm::Living),
+            Transform::from_scale(Vec3::new(2.0, 1.0, 2.0)),
+        ));
+        app.add_systems(
+            Update,
+            |walls: Query<(&RealmWall, &Transform), Without<Wanderer>>| {
+                let edge = 1.0 + COLLISION_MARGIN;
+                assert!(blocked(
+                    Vec3::new(edge - 0.01, 0.0, 0.0),
+                    Realm::Living,
+                    &walls
+                ));
+                assert!(!blocked(
+                    Vec3::new(edge + 0.01, 0.0, 0.0),
+                    Realm::Living,
+                    &walls
+                ));
+                assert!(!blocked(Vec3::ZERO, Realm::Hollow, &walls));
+            },
+        );
+        app.update();
+    }
 }

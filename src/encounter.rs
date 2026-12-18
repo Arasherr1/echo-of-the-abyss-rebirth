@@ -6,6 +6,7 @@ use crate::{blocked, RealmWall, Run, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
     combat::{Action, Fighter, Foe, Impact, Kind, Phase},
+    config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT},
     simulation::Realm,
 };
 
@@ -163,7 +164,7 @@ pub(crate) fn update(
     let Ok(hero) = player.single() else {
         return;
     };
-    let dt = time.delta_secs().min(0.05);
+    let dt = time.delta_secs().min(MAX_FRAME_DT);
     let realm = run.0.realm;
     let forward = hero.rotation * Vec3::Z;
     let action = if keys.just_pressed(Input::Parry) {
@@ -228,12 +229,12 @@ pub(crate) fn update(
         if matches!(arena.foes[i].phase, Phase::Approach) && !nearby {
             let step = delta.normalize_or_zero() * arena.foes[i].speed() * dt;
             let mut p = t.translation;
-            p.x = (p.x + step.x).clamp(-7.6, 7.6);
+            p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
             if !blocked(p, realm, &walls) {
                 t.translation.x = p.x;
             }
             p = t.translation;
-            p.z = (p.z + step.z).clamp(-5.4, 6.4);
+            p.z = (p.z + step.z).clamp(ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT);
             if !blocked(p, realm, &walls) {
                 t.translation.z = p.z;
             }

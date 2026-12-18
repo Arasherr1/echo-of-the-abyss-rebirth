@@ -3,6 +3,7 @@ use crate::expedition::{RegionDecor, SealBase, Secret, Shrine, WallTrim};
 use crate::immersion::{HeroPart, Immersion, Mote};
 use crate::{Gate, RealmWall, Seal, Wanderer};
 use bevy::prelude::*;
+use echo_rebirth::config::MAX_FRAME_DT;
 use echo_rebirth::simulation::Realm;
 
 #[derive(Component)]
@@ -418,7 +419,7 @@ pub(crate) fn animate(
     if front.menu || !i.story.playing() || world.map_open || status.finished {
         return;
     }
-    *clock += time.delta_secs().min(0.05);
+    *clock += time.delta_secs().min(MAX_FRAME_DT);
     let t = *clock;
     for (orbit, mut tr) in &mut q {
         tr.translation.y = orbit.origin.y + 0.13 * (t * 1.7 + orbit.phase).sin();
