@@ -2,6 +2,8 @@ use bevy::prelude::*;
 mod art;
 mod hud;
 mod encounter;
+mod expedition;
+use expedition::WorldState;
 use encounter::Encounter;
 use echo_rebirth::combat::Action;
 use art::{RealmDecor, RealmLight};
@@ -31,6 +33,7 @@ fn main() {
         .init_resource::<Run>()
         .init_resource::<HudStatus>()
         .init_resource::<Encounter>()
+        .init_resource::<WorldState>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Echo of the Abyss: Rebirth — Genesis".into(),
@@ -40,7 +43,7 @@ fn main() {
             ..default()
         }))
         .add_systems(Startup, setup)
-        .add_systems(Update, (restart, encounter::reset, movement, shift, encounter::update, seals, finish, presentation, art::animate, encounter::visuals, hud::refresh).chain())
+        .add_systems(Update, (expedition::flow, encounter::reset, expedition::layout, movement, shift, encounter::update, seals, expedition::interact, presentation, expedition::visibility, art::animate, encounter::visuals, hud::refresh).chain())
         .run();
 }
 
@@ -67,11 +70,12 @@ fn movement(
     time: Res<Time>,
     mut run: ResMut<Run>,
     status: Res<HudStatus>,
+    world: Res<WorldState>,
     mut arena: ResMut<Encounter>,
     mut player: Query<&mut Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished { return; }
+    if status.finished || world.map_open { return; }
     let dt = time.delta_secs().min(0.05);
     run.0.tick(dt);
     arena.fighter.tick(dt);
@@ -104,10 +108,11 @@ fn shift(
     mut run: ResMut<Run>,
     mut status: ResMut<HudStatus>,
     arena: Res<Encounter>,
+    world: Res<WorldState>,
     player: Query<&Transform, With<Wanderer>>,
     walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
 ) {
-    if status.finished || arena.fighter.dash>0. || !keys.just_pressed(KeyCode::Space) { return; }
+    if status.finished || world.map_open || arena.fighter.dash>0. || !keys.just_pressed(KeyCode::Space) { return; }
     let Ok(t) = player.single() else { return };
     let next = if run.0.realm == Realm::Living { Realm::Hollow } else { Realm::Living };
     let clear = !blocked(t.translation, next, &walls);
@@ -119,39 +124,15 @@ fn seals(
     player: Query<&Transform, With<Wanderer>>,
     seals: Query<(&Seal, &Transform)>,
     mut run: ResMut<Run>,
+    world: Res<WorldState>,
+    mut status: ResMut<HudStatus>,
 ) {
     let Ok(t) = player.single() else { return };
+    if status.finished || world.map_open {return;}
     for (seal, pos) in &seals {
         if Vec2::new(t.translation.x-pos.translation.x,t.translation.z-pos.translation.z).length() < 0.95 {
-            run.0.activate_seal(seal.0);
-        }
-    }
-}
-
-fn restart(
-    keys: Res<ButtonInput<KeyCode>>,
-    mut run: ResMut<Run>,
-    mut status: ResMut<HudStatus>,
-    mut player: Query<&mut Transform, With<Wanderer>>,
-) {
-    if keys.just_pressed(KeyCode::KeyR) {
-        run.0 = Journey::default();
-        *status = HudStatus::default();
-        if let Ok(mut t) = player.single_mut() {
-            *t = Transform::from_xyz(0.0, 0.0, 4.0);
-        }
-    }
-}
-
-fn finish(
-    run: Res<Run>,
-    arena: Res<Encounter>,
-    player: Query<&Transform, With<Wanderer>>,
-    mut status: ResMut<HudStatus>,
-) {
-    if let Ok(t) = player.single() {
-        if !status.finished && arena.cleared() && run.0.can_finish(t.translation.x, t.translation.z) {
-            status.finished = true;
+            if run.0.realm==seal.0 && world.route.seal_allowed(&run.0,seal.0) {run.0.activate_seal(seal.0);}
+            else if run.0.realm==seal.0 {status.notice="The other seal must awaken first";status.notice_left=1.0;}
         }
     }
 }

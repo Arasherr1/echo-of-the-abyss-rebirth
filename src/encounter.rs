@@ -2,6 +2,7 @@
 use bevy::prelude::*;
 use crate::{Run,Wanderer,RealmWall,blocked};
 use crate::hud::HudStatus;
+use crate::expedition::WorldState;
 use echo_rebirth::{combat::{Action,Fighter,Foe,Impact,Kind,Phase},simulation::Realm};
 
 const STARTS:[(Realm,Kind,f32,f32);3]=[
@@ -55,11 +56,11 @@ pub(crate) fn spawn(c:&mut Commands, meshes:&mut Assets<Mesh>,m:&mut Assets<Stan
     c.spawn((Pulse,Mesh3d(ring),MeshMaterial3d(pulse),Transform::from_xyz(0.,0.09,0.).with_scale(Vec3::new(0.9,1.,0.9)),Visibility::Hidden));
 }
 
-pub(crate) fn reset(keys:Res<ButtonInput<KeyCode>>,mut arena:ResMut<Encounter>,mut enemies:Query<(&Enemy,&mut Transform)>) {
-    if !keys.just_pressed(KeyCode::KeyR){return;}
+pub(crate) fn reset(world:Res<WorldState>,mut arena:ResMut<Encounter>,mut enemies:Query<(&Enemy,&mut Transform)>) {
+    if !world.dirty{return;}
     *arena=Encounter::default();
     for (enemy,mut t) in &mut enemies {
-        let (_,_,x,z)=STARTS[enemy.0];t.translation=Vec3::new(x,0.,z);
+        let (x,z)=world.route.region().foes[enemy.0];t.translation=Vec3::new(x,0.,z);
     }
 }
 fn planar(v:Vec3)->Vec3 {Vec3::new(v.x,0.,v.z)}
@@ -68,12 +69,12 @@ fn clear_between(a:Vec3,b:Vec3,realm:Realm,walls:&Query<(&RealmWall,&Transform),
 }
 pub(crate) fn update(
     keys:Res<ButtonInput<KeyCode>>,time:Res<Time>,mut run:ResMut<Run>,
-    mut arena:ResMut<Encounter>,mut status:ResMut<HudStatus>,
+    mut arena:ResMut<Encounter>,mut status:ResMut<HudStatus>,world:Res<WorldState>,
     player:Query<&Transform,With<Wanderer>>,
     walls:Query<(&RealmWall,&Transform),Without<Wanderer>>,
     mut enemies:Query<(&Enemy,&mut Transform),(Without<Wanderer>,Without<RealmWall>)>,
 ) {
-    if status.finished{return;}
+    if status.finished||world.map_open{return;}
     let Ok(hero)=player.single()else{return;};
     let dt=time.delta_secs().min(0.05);
     let realm=run.0.realm;
