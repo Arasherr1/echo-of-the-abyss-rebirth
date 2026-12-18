@@ -4,7 +4,12 @@ use crate::{
     encounter::Encounter, expedition::WorldState, hud::HudStatus, immersion::Immersion, Run,
     Wanderer,
 };
-use bevy::{prelude::*, picking::hover::Hovered, ui::Pressed, ui_widgets::{observe, Activate, Button}};
+use bevy::{
+    picking::hover::Hovered,
+    prelude::*,
+    ui::Pressed,
+    ui_widgets::{observe, Activate, Button},
+};
 use echo_rebirth::{
     narrative::Story,
     profile::{Lesson, Profile},
@@ -333,7 +338,11 @@ pub(crate) fn build(c: &mut Commands) {
                     choice,
                     Button,
                     Hovered::default(),
-                    observe(move |_: On<Activate>, mut pending: ResMut<MenuActivation>| { pending.0 = Some(choice); }),
+                    observe(
+                        move |_: On<Activate>, mut pending: ResMut<MenuActivation>| {
+                            pending.0 = Some(choice);
+                        },
+                    ),
                     Node {
                         min_height: Val::Px(44.),
                         padding: UiRect::axes(Val::Px(14.), Val::Px(8.)),
@@ -467,14 +476,17 @@ pub(crate) fn ui(
         }
     }
     for (c, hovered, pressed, mut bg) in &mut buttons {
-        let next = if *c == Choice::Continue && !front.in_run && front.profile.checkpoint.is_none() {
+        let next = if *c == Choice::Continue && !front.in_run && front.profile.checkpoint.is_none()
+        {
             Color::srgb(0.07, 0.09, 0.11)
         } else if hovered.get() || pressed {
             Color::srgb(0.24, 0.27, 0.28)
         } else {
             Color::srgb(0.11, 0.15, 0.18)
         };
-        if bg.0 != next { bg.0 = next; }
+        if bg.0 != next {
+            bg.0 = next;
+        }
     }
 }
 pub(crate) fn lesson(
