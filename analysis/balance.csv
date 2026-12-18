@@ -1,0 +1,13 @@
+first_seed,scenario,policy,fights,wins,timeouts,win_pct,ttk_s,damage,starved
+271828,Mossbound Court,mash-light,2000,2000,0,100.0,4.783,31.052,0
+271828,Mossbound Court,parry-timer,2000,2000,0,100.0,7.118,14.813,0
+271828,Mossbound Court,dash-dodge,2000,2000,0,100.0,7.153,16.363,0
+271828,Drowned Cloister,mash-light,2000,2000,0,100.0,5.298,38.928,0
+271828,Drowned Cloister,parry-timer,2000,2000,0,100.0,7.047,13.993,0
+271828,Drowned Cloister,dash-dodge,2000,2000,0,100.0,6.718,13.168,0
+271828,Veil Observatory,mash-light,2000,2000,0,100.0,7.218,75.742,0
+271828,Veil Observatory,parry-timer,2000,2000,0,100.0,9.882,31.802,0
+271828,Veil Observatory,dash-dodge,2000,2000,0,100.0,9.892,31.561,0
+271828,Hollow King alone,mash-light,2000,2000,0,100.0,4.499,69.0,0
+271828,Hollow King alone,parry-timer,2000,2000,0,100.0,6.168,22.475,0
+271828,Hollow King alone,dash-dodge,2000,2000,0,100.0,5.788,24.378,0
