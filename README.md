@@ -23,3 +23,6 @@ Original procedural ambient score (Living, Hollow, tension layers), spatial cues
 
 ## Vertical Slice 0.2.0
 Desktop-first prototype: title/pause menu, New Journey confirmation, Continue from region-entry checkpoint, optional action tutorial, three-stage Hollow King in region 3, music/effects toggles and adjustable levels, reduced motion. Progress (region, memories, used sanctuaries) and settings persist in native per-user data or browser localStorage; resume restores entry resources and enemies, not exact combat state. New Journey replaces the checkpoint after the prologue. Esc opens the menu, 1 starts new, 2 resumes/continues, 3/4 cycle volume, C journal, M route. Source build: cargo run --release. Linux package workflow runs after checks. Browser execution and playtest remain validation gates.
+
+## Pre-alpha hardening
+See docs/PRE_ALPHA_HARDENING.md for input mappings, save paths, reproducibility, profiling and engine migration gates. This is not a mobile release. Do not treat a compile-only pass as a playable build.
