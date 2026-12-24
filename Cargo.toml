@@ -3,11 +3,18 @@ name = "echo-rebirth"
 version = "0.2.0"
 edition = "2021"
 
+[workspace]
+members = ["crates/echo-core"]
+resolver = "2"
+
 [dependencies]
-bevy = { version = "=0.16.1", default-features = false, features = ["bevy_asset", "bevy_audio", "wav", "bevy_color", "bevy_core_pipeline", "bevy_pbr", "bevy_render", "bevy_text", "bevy_ui", "bevy_window", "bevy_winit", "bevy_gilrs", "default_font", "multi_threaded", "png", "x11", "webgl2", "tonemapping_luts", "zstd"] }
+echo-core = { path = "crates/echo-core" }
+bevy = { version = "=0.17.3", default-features = false, features = ["bevy_asset", "bevy_audio", "wav", "bevy_color", "bevy_core_pipeline", "bevy_pbr", "bevy_render", "bevy_text", "bevy_ui", "bevy_ui_render", "bevy_input_focus", "bevy_state", "bevy_window", "bevy_winit", "bevy_gilrs", "default_font", "multi_threaded", "png", "x11", "webgl2", "tonemapping_luts", "zstd_rust", "std", "async_executor", "bevy_log"] }
 
 [profile.dev.package."*"]
 opt-level = 2
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Storage"] }
+
+getrandom = { version = "0.3", features = ["wasm_js"] }

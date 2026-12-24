@@ -3,6 +3,7 @@ use crate::controls::{Command as Input, Controls};
 use crate::{encounter::Encounter, hud::HudStatus, RealmWall, Run, Seal, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::{
+    config::{MAX_ENERGY, MAX_HEALTH},
     simulation::{Journey, Realm},
     world::{realm_index, Expedition, Progress},
 };
@@ -10,14 +11,12 @@ use echo_rebirth::{
 pub(crate) struct WorldState {
     pub route: Expedition,
     pub dirty: bool,
-    pub map_open: bool,
 }
 impl Default for WorldState {
     fn default() -> Self {
         Self {
             route: Expedition::default(),
             dirty: true,
-            map_open: false,
         }
     }
 }
@@ -32,7 +31,7 @@ pub(crate) struct Shrine;
 #[derive(Component)]
 pub(crate) struct Secret;
 pub(crate) fn flow(
-    keys: Res<Controls>,
+    mut keys: ResMut<Controls>,
     mut world: ResMut<WorldState>,
     mut run: ResMut<Run>,
     arena: Res<Encounter>,
@@ -45,21 +44,19 @@ pub(crate) fn flow(
     };
     let mut reset = false;
     if let Some(request) = front.request.take() {
-        *world = WorldState::default();
-        if request == crate::front::Request::Continue {
-            if let Some(route) = &front.profile.checkpoint {
-                world.route = route.clone();
+        use crate::front::Request;
+        if request != Request::Retry {
+            *world = WorldState::default();
+            if request == Request::Continue {
+                if let Some(route) = &front.profile.checkpoint {
+                    world.route = route.clone();
+                }
             }
         }
         reset = true;
-    } else if keys.just_pressed(Input::Retry) && !(status.finished && run.0.health > 0.) {
+    } else if keys.just_pressed(Input::Retry) {
         reset = true;
-    } else if (keys.just_pressed(Input::Map) || world.map_open && keys.just_pressed(Input::Back))
-        && !status.finished
-    {
-        world.map_open = !world.map_open;
-        return;
-    } else if !status.finished && !world.map_open {
+    } else if run.0.health > 0. && !world.route.completed.iter().all(|done| *done) {
         match world.route.advance(
             &run.0,
             arena.cleared(),
@@ -67,10 +64,7 @@ pub(crate) fn flow(
             hero.translation.z,
         ) {
             Progress::Next => reset = true,
-            Progress::Complete => {
-                status.finished = true;
-                return;
-            }
+            Progress::Complete => return,
             Progress::Locked => {}
         }
     }
@@ -80,7 +74,7 @@ pub(crate) fn flow(
         status.notice = world.route.region().lore;
         status.notice_left = 5.;
         *hero = Transform::from_xyz(0., 0., 4.);
-        world.map_open = false;
+        keys.clear();
         world.dirty = true;
     }
 }
@@ -123,18 +117,9 @@ pub(crate) fn layout(
             t.translation.z = p.1;
         } else if let Some(w) = trim {
             let a = r.walls[realm_index(w.0)];
-            t.translation.x = a.x
-                + if a.width > a.depth {
-                    w.1 * a.width * 0.4
-                } else {
-                    0.
-                };
-            t.translation.z = a.z
-                + if a.depth >= a.width {
-                    w.1 * a.depth * 0.4
-                } else {
-                    0.
-                };
+            let (x, z) = a.trim_position(w.1);
+            t.translation.x = x;
+            t.translation.z = z;
         } else if let Some(b) = base {
             let p = r.seals[realm_index(b.0)];
             t.translation.x = p.0;
@@ -156,7 +141,7 @@ pub(crate) fn interact(
     mut status: ResMut<HudStatus>,
     player: Query<&Transform, With<Wanderer>>,
 ) {
-    if status.finished || world.map_open || !keys.just_pressed(Input::Interact) {
+    if !keys.just_pressed(Input::Interact) {
         return;
     }
     let Ok(t) = player.single() else {
@@ -164,11 +149,11 @@ pub(crate) fn interact(
     };
     let (x, z) = (t.translation.x, t.translation.z);
     if world.route.claim_secret(run.0.realm, x, z) {
-        run.0.health = (run.0.health + 20.).min(100.);
-        run.0.energy = (run.0.energy + 30.).min(100.);
+        run.0.health = (run.0.health + 20.).min(MAX_HEALTH);
+        run.0.energy = (run.0.energy + 30.).min(MAX_ENERGY);
         status.notice = "Hidden memory recovered";
     } else if world.route.use_shrine(x, z) {
-        run.0.health = (run.0.health + 35.).min(100.);
+        run.0.health = (run.0.health + 35.).min(MAX_HEALTH);
         status.notice = "Sanctuary restored vitality";
     } else {
         status.notice = "No unused memory or sanctuary nearby";

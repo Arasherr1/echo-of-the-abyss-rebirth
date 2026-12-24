@@ -1,5 +1,5 @@
 //! The only hardware input adapter. Gameplay uses semantic commands and a normalized movement vector.
-use crate::{expedition::WorldState, front::Front, hud::HudStatus, immersion::Immersion};
+use crate::game_state::GameState;
 use bevy::{
     input::{
         gamepad::{Gamepad, GamepadAxis, GamepadButton},
@@ -66,10 +66,14 @@ pub(crate) struct Controls {
     pub touch_mode: bool,
 }
 impl Controls {
+    pub(crate) fn clear(&mut self) {
+        self.edges.clear();
+        self.movement = Vec2::ZERO;
+    }
     pub fn just_pressed(&self, c: Command) -> bool {
         self.edges.contains(&c)
     }
-    fn edge(&mut self, c: Command) {
+    pub(crate) fn edge(&mut self, c: Command) {
         if !self.edges.contains(&c) {
             self.edges.push(c);
         }
@@ -97,14 +101,10 @@ pub(crate) fn collect(
     pads: Query<&Gamepad>,
     touches: Res<Touches>,
     window: Query<&Window, With<PrimaryWindow>>,
-    front: Res<Front>,
-    i: Res<Immersion>,
-    world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     mut c: ResMut<Controls>,
 ) {
-    c.edges.clear();
-    c.movement = Vec2::ZERO;
+    c.clear();
     let Ok(w) = window.single() else {
         return;
     };
@@ -134,8 +134,11 @@ pub(crate) fn collect(
         if raw.length() > 0.2 {
             c.movement = raw.clamp_length_max(1.);
         }
-        let menu = front.menu;
-        let reading = !i.story.started || i.story.journal || world.map_open;
+        let menu = screen.get().menu_open();
+        let reading = matches!(
+            *screen.get(),
+            GameState::Intro | GameState::Journal | GameState::Map
+        );
         for (button, command) in [
             (
                 GamepadButton::South,
@@ -179,10 +182,10 @@ pub(crate) fn collect(
     if cfg!(any(target_os = "android", target_os = "ios")) {
         c.touch_mode = true;
     }
-    if !front.menu {
+    if !screen.get().menu_open() {
         for touch in touches.iter_just_pressed() {
             let p = touch.position() / size;
-            if !i.story.started {
+            if *screen.get() == GameState::Intro {
                 c.edge(if p.x < 0.5 {
                     Command::Back
                 } else {
@@ -190,15 +193,15 @@ pub(crate) fn collect(
                 });
                 continue;
             }
-            if i.story.journal {
+            if *screen.get() == GameState::Journal {
                 c.edge(Command::Journal);
                 continue;
             }
-            if world.map_open {
+            if *screen.get() == GameState::Map {
                 c.edge(Command::Map);
                 continue;
             }
-            if status.finished {
+            if screen.get().is_outcome() {
                 c.edge(if p.x < 0.5 {
                     Command::Retry
                 } else {
@@ -217,7 +220,7 @@ pub(crate) fn collect(
                 }
             }
         }
-        if i.story.playing() && !world.map_open && !status.finished {
+        if *screen.get() == GameState::Playing {
             for touch in touches.iter() {
                 let start = touch.start_position() / size;
                 if start.x < 0.34 && start.y >= 0.68 {
@@ -280,16 +283,15 @@ pub(crate) fn build(c: &mut Commands) {
 }
 pub(crate) fn visibility(
     c: Res<Controls>,
-    front: Res<Front>,
-    i: Res<Immersion>,
-    world: Res<WorldState>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     mut panels: Query<(&TouchLabel, &mut Visibility)>,
 ) {
     for (label, mut v) in &mut panels {
-        let game = i.story.playing() && !world.map_open && !status.finished;
+        let game = *screen.get() == GameState::Playing;
         // Narrative overlays already have z-index 20; these controls are hints, raw touch works independently.
-        *v = if c.touch_mode && !front.menu && ((game && label.0 < 10) || (!game && label.0 >= 10))
+        *v = if c.touch_mode
+            && !screen.get().menu_open()
+            && ((game && label.0 < 10) || (!game && label.0 >= 10))
         {
             Visibility::Visible
         } else {
