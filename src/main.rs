@@ -39,6 +39,7 @@ fn main() {
         .init_resource::<WorldState>()
         .init_resource::<immersion::Immersion>()
         .init_resource::<front::Front>()
+        .init_resource::<front::MenuActivation>()
         .init_resource::<Controls>()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
