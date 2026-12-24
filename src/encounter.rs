@@ -8,13 +8,9 @@ use echo_rebirth::{
     combat::{Action, Fighter, Foe, Impact, Kind, Phase},
     config::{ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT, ARENA_X_LIMIT, MAX_FRAME_DT},
     simulation::Realm,
+    world::{Region, REGIONS},
 };
 
-const STARTS: [(Realm, Kind, f32, f32); 3] = [
-    (Realm::Living, Kind::Sentinel, -5., 1.),
-    (Realm::Living, Kind::Wraith, 5., -1.),
-    (Realm::Hollow, Kind::Wraith, 5., 2.5),
-];
 #[derive(Resource)]
 pub(crate) struct Encounter {
     pub fighter: Fighter,
@@ -23,14 +19,18 @@ pub(crate) struct Encounter {
 }
 impl Default for Encounter {
     fn default() -> Self {
-        Self {
-            fighter: Fighter::default(),
-            foes: STARTS.map(|(r, k, _, _)| Foe::new(r, k)),
-            dash_direction: Vec3::Z,
-        }
+        Self::for_region(&REGIONS[0])
     }
 }
 impl Encounter {
+    fn for_region(region: &Region) -> Self {
+        Self {
+            fighter: Fighter::default(),
+            foes: region.foes.map(|spawn| Foe::new(spawn.realm, spawn.kind)),
+            dash_direction: Vec3::Z,
+        }
+    }
+
     pub fn remaining(&self) -> usize {
         self.foes.iter().filter(|f| f.alive()).count()
     }
@@ -45,7 +45,9 @@ pub(crate) struct Warning(usize);
 #[derive(Component)]
 pub(crate) struct Pulse;
 #[derive(Component)]
-pub(crate) struct Crown;
+pub(crate) struct Crown(usize);
+#[derive(Component)]
+pub(crate) struct FoeVisual(usize, bool);
 
 pub(crate) fn spawn(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<StandardMaterial>) {
     let cube = meshes.add(Cuboid::new(1., 1., 1.));
@@ -64,38 +66,41 @@ pub(crate) fn spawn(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<
         emissive: LinearRgba::rgb(0.3, 1.4, 1.1),
         ..default()
     });
-    for (i, (_, kind, x, z)) in STARTS.into_iter().enumerate() {
+    for (i, spawn) in REGIONS[0].foes.into_iter().enumerate() {
+        let (x, z) = (spawn.x, spawn.z);
         c.spawn((Enemy(i), Transform::from_xyz(x, 0., z), Visibility::Hidden))
             .with_children(|p| {
-                let (mesh, mat, scale) = if kind == Kind::Sentinel {
-                    (&cube, &stone, Vec3::new(0.75, 1.25, 0.55))
-                } else {
-                    (&sphere, &void, Vec3::new(0.37, 0.53, 0.35))
-                };
-                p.spawn((
-                    Mesh3d(mesh.clone()),
-                    MeshMaterial3d(mat.clone()),
-                    Transform::from_xyz(0., 0.7, 0.).with_scale(scale),
-                ));
+                for (heavy, mesh, mat, scale) in [
+                    (true, &cube, &stone, Vec3::new(0.75, 1.25, 0.55)),
+                    (false, &sphere, &void, Vec3::new(0.37, 0.53, 0.35)),
+                ] {
+                    p.spawn((
+                        FoeVisual(i, heavy),
+                        Mesh3d(mesh.clone()),
+                        MeshMaterial3d(mat.clone()),
+                        Transform::from_xyz(0., 0.7, 0.).with_scale(scale),
+                        Visibility::Hidden,
+                    ));
+                }
                 p.spawn((
                     Mesh3d(cube.clone()),
                     MeshMaterial3d(ivory.clone()),
                     Transform::from_xyz(0., 1.35, 0.18).with_scale(Vec3::new(0.32, 0.22, 0.2)),
                 ));
-                if kind == Kind::Sentinel {
-                    p.spawn((
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(ivory.clone()),
-                        Transform::from_xyz(0.44, 0.65, 0.).with_scale(Vec3::new(0.19, 0.84, 0.57)),
-                    ));
-                    p.spawn((
-                        Crown,
-                        Mesh3d(cube.clone()),
-                        MeshMaterial3d(amber.clone()),
-                        Transform::from_xyz(0., 1.65, 0.).with_scale(Vec3::new(0.42, 0.16, 0.34)),
-                        Visibility::Hidden,
-                    ));
-                }
+                p.spawn((
+                    FoeVisual(i, true),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(ivory.clone()),
+                    Transform::from_xyz(0.44, 0.65, 0.).with_scale(Vec3::new(0.19, 0.84, 0.57)),
+                    Visibility::Hidden,
+                ));
+                p.spawn((
+                    Crown(i),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(amber.clone()),
+                    Transform::from_xyz(0., 1.65, 0.).with_scale(Vec3::new(0.42, 0.16, 0.34)),
+                    Visibility::Hidden,
+                ));
             });
         c.spawn((
             Warning(i),
@@ -122,14 +127,13 @@ pub(crate) fn reset(
     if !world.dirty {
         return;
     }
-    *arena = Encounter::default();
-    if world.route.current == 2 {
-        arena.foes[0] = Foe::new(Realm::Living, Kind::HollowKing);
-    }
+    let region = world.route.region();
+    *arena = Encounter::for_region(region);
     for (enemy, mut t) in &mut enemies {
-        let (x, z) = world.route.region().foes[enemy.0];
-        t.translation = Vec3::new(x, 0., z);
-        t.scale = if world.route.current == 2 && enemy.0 == 0 {
+        let spawn = region.foes[enemy.0];
+        t.translation = Vec3::new(spawn.x, 0., spawn.z);
+        t.rotation = Quat::IDENTITY;
+        t.scale = if spawn.kind == Kind::HollowKing {
             Vec3::splat(1.5)
         } else {
             Vec3::ONE
@@ -139,13 +143,8 @@ pub(crate) fn reset(
 fn planar(v: Vec3) -> Vec3 {
     Vec3::new(v.x, 0., v.z)
 }
-fn clear_between(
-    a: Vec3,
-    b: Vec3,
-    realm: Realm,
-    walls: &Query<(&RealmWall, &Transform), Without<Wanderer>>,
-) -> bool {
-    (1..=8).all(|i| !blocked(a.lerp(b, i as f32 / 8.), realm, walls))
+fn clear_between(a: Vec3, b: Vec3, realm: Realm, region: &Region) -> bool {
+    region.clear_between(realm, (a.x, a.z), (b.x, b.z))
 }
 pub(crate) fn update(
     keys: Res<Controls>,
@@ -154,7 +153,7 @@ pub(crate) fn update(
     mut arena: ResMut<Encounter>,
     mut status: ResMut<HudStatus>,
     player: Query<&Transform, With<Wanderer>>,
-    walls: Query<(&RealmWall, &Transform), Without<Wanderer>>,
+    world: Res<WorldState>,
     mut enemies: Query<(&Enemy, &mut Transform), (Without<Wanderer>, Without<RealmWall>)>,
 ) {
     let Ok(hero) = player.single() else {
@@ -162,6 +161,7 @@ pub(crate) fn update(
     };
     let dt = time.delta_secs().min(MAX_FRAME_DT);
     let realm = run.0.realm;
+    let region = world.route.region();
     let forward = hero.rotation * Vec3::Z;
     let action = if keys.just_pressed(Input::Parry) {
         Some(Action::Parry)
@@ -183,7 +183,7 @@ pub(crate) fn update(
                         && foe.realm == realm
                         && delta.length() <= reach
                         && (delta.length() < 0.25 || delta.normalize_or_zero().dot(forward) > 0.15)
-                        && clear_between(hero.translation, t.translation, realm, &walls)
+                        && clear_between(hero.translation, t.translation, realm, region)
                     {
                         foe.hit(damage, action == Action::Heavy);
                     }
@@ -202,7 +202,7 @@ pub(crate) fn update(
         let desired = arena.foes[i].desired_realm();
         if arena.foes[i].alive() && arena.foes[i].realm != desired {
             // A deterministic safe fallback prevents an invisible boss trapped in the other wall.
-            if blocked(t.translation, desired, &walls) {
+            if blocked(t.translation, desired, region) {
                 t.translation = Vec3::new(0., 0., -4.8);
             }
             arena.foes[i].realm = desired;
@@ -217,7 +217,7 @@ pub(crate) fn update(
         let delta = planar(hero.translation - t.translation);
         let active = arena.foes[i].realm == realm;
         let nearby = delta.length() < arena.foes[i].reach()
-            && clear_between(t.translation, hero.translation, realm, &walls);
+            && clear_between(t.translation, hero.translation, realm, region);
         let impact = arena.foes[i].advance(dt, active, nearby);
         if !active || !arena.foes[i].alive() {
             continue;
@@ -226,12 +226,12 @@ pub(crate) fn update(
             let step = delta.normalize_or_zero() * arena.foes[i].speed() * dt;
             let mut p = t.translation;
             p.x = (p.x + step.x).clamp(-ARENA_X_LIMIT, ARENA_X_LIMIT);
-            if !blocked(p, realm, &walls) {
+            if !blocked(p, realm, region) {
                 t.translation.x = p.x;
             }
             p = t.translation;
             p.z = (p.z + step.z).clamp(ARENA_NORTH_LIMIT, ARENA_SOUTH_LIMIT);
-            if !blocked(p, realm, &walls) {
+            if !blocked(p, realm, region) {
                 t.translation.z = p.z;
             }
         }
@@ -256,13 +256,13 @@ pub(crate) fn visuals(
     run: Res<Run>,
     arena: Res<Encounter>,
     screen: Res<State<GameState>>,
-    world: Res<WorldState>,
     player: Query<&Transform, With<Wanderer>>,
     mut set: ParamSet<(
         Query<(&Enemy, &Transform, &mut Visibility)>,
         Query<(&Warning, &mut Transform, &mut Visibility), Without<Wanderer>>,
         Query<(&mut Transform, &mut Visibility), (With<Pulse>, Without<Wanderer>)>,
-        Query<&mut Visibility, With<Crown>>,
+        Query<(&Crown, &mut Visibility)>,
+        Query<(&FoeVisual, &mut Visibility)>,
     )>,
 ) {
     let mut positions = [Vec3::ZERO; 3];
@@ -289,8 +289,16 @@ pub(crate) fn visuals(
             Visibility::Hidden
         };
     }
-    for mut v in &mut set.p3() {
-        *v = if world.route.current == 2 {
+    for (crown, mut v) in &mut set.p3() {
+        *v = if arena.foes[crown.0].kind == Kind::HollowKing {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        };
+    }
+    for (visual, mut v) in &mut set.p4() {
+        let heavy = arena.foes[visual.0].kind != Kind::Wraith;
+        *v = if heavy == visual.1 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -308,6 +316,46 @@ pub(crate) fn visuals(
             } else {
                 Visibility::Hidden
             };
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reset_uses_region_foe_descriptors_and_restores_transforms() {
+        let mut app = App::new();
+        app.init_resource::<WorldState>()
+            .init_resource::<Encounter>()
+            .add_systems(Update, reset);
+        for index in 0..3 {
+            app.world_mut().spawn((Enemy(index), Transform::default()));
+        }
+        for (index, region) in REGIONS.iter().enumerate().rev() {
+            app.world_mut().resource_mut::<WorldState>().route.current = index;
+            app.world_mut().resource_mut::<Encounter>().foes[0].hp = 0.;
+            app.update();
+            let arena = app.world().resource::<Encounter>();
+            for (foe, spawn) in arena.foes.iter().zip(region.foes) {
+                assert_eq!(foe.realm, spawn.realm);
+                assert_eq!(foe.kind, spawn.kind);
+                assert_eq!(foe.hp, foe.max_hp());
+            }
+            let world = app.world_mut();
+            let mut query = world.query::<(&Enemy, &Transform)>();
+            for (enemy, transform) in query.iter(world) {
+                let spawn = region.foes[enemy.0];
+                assert_eq!(transform.translation, Vec3::new(spawn.x, 0., spawn.z));
+                assert_eq!(transform.rotation, Quat::IDENTITY);
+                let expected = if spawn.kind == Kind::HollowKing {
+                    Vec3::splat(1.5)
+                } else {
+                    Vec3::ONE
+                };
+                assert_eq!(transform.scale, expected);
+            }
         }
     }
 }

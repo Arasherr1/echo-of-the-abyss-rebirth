@@ -1,6 +1,7 @@
 //! Compact UI with independent labels and a backed energy meter.
 use crate::{encounter::Encounter, expedition::WorldState, game_state::GameState, Run};
 use bevy::prelude::*;
+use echo_rebirth::combat::Kind;
 use echo_rebirth::config::{MAX_ENERGY, MAX_HEALTH, MAX_STAMINA};
 use echo_rebirth::simulation::Realm;
 use echo_rebirth::world::REGIONS;
@@ -285,8 +286,11 @@ pub(crate) fn refresh(
                         "Recover both seals; clear the arena"
                     }
                 );
-                if world.route.current == 2 && arena.foes[0].alive() {
-                    let b = &arena.foes[0];
+                if let Some(b) = arena
+                    .foes
+                    .iter()
+                    .find(|foe| foe.kind == Kind::HollowKing && foe.alive())
+                {
                     s.push_str(&format!(
                         "\nHOLLOW KING — PHASE {} / 3\nVITALITY {:.0} / {:.0} | {}",
                         b.stage(),
