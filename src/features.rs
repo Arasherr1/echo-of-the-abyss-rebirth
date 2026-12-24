@@ -105,7 +105,12 @@ impl Plugin for WorldPlugin {
             )
             .add_systems(
                 Update,
-                (crate::presentation, expedition::visibility, art::animate)
+                (
+                    crate::presentation,
+                    expedition::visibility,
+                    art::surfaces,
+                    art::animate,
+                )
                     .chain()
                     .in_set(Frame::WorldVisuals),
             );
@@ -125,7 +130,12 @@ impl Plugin for CombatPlugin {
                     .chain()
                     .in_set(Step::Act),
             )
-            .add_systems(Update, encounter::visuals.in_set(Frame::CombatVisuals));
+            .add_systems(
+                Update,
+                (encounter::visuals, encounter::poses)
+                    .chain()
+                    .in_set(Frame::CombatVisuals),
+            );
     }
 }
 

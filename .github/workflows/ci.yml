@@ -38,7 +38,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.1
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
       - run: cargo build --locked -p echo-rebirth --release
-      - run: mkdir -p dist && cp target/release/echo-rebirth README.md docs/VERTICAL_SLICE.md dist/
+      - run: mkdir -p dist && cp target/release/echo-rebirth README.md docs/VERTICAL_SLICE.md dist/ && cp assets/fonts/LICENSE.txt dist/FONT-LICENSE.txt
       - uses: actions/upload-artifact@v4
         with:
           name: echo-rebirth-vertical-slice-linux

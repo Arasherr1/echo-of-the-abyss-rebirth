@@ -167,15 +167,16 @@ pub(crate) fn visibility(
         (
             &mut Visibility,
             Option<&RegionDecor>,
+            Option<&crate::art::RealmDecor>,
             Option<&Shrine>,
             Option<&Secret>,
         ),
         Or<(With<RegionDecor>, With<Shrine>, With<Secret>)>,
     >,
 ) {
-    for (mut v, decor, shrine, secret) in &mut pieces {
+    for (mut v, decor, realm, shrine, secret) in &mut pieces {
         let visible = if let Some(d) = decor {
-            d.0 == world.route.current
+            d.0 == world.route.current && realm.map_or(true, |r| r.0 == run.0.realm)
         } else if shrine.is_some() {
             !world.route.shrines[world.route.current]
         } else if secret.is_some() {

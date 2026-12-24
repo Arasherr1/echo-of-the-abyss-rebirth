@@ -31,6 +31,7 @@ def package(binary, folder, debug):
     with ZipFile(dest, "w", compression=ZIP_DEFLATED) as archive:
         archive.write(binary, binary.name)
         archive.write(ROOT / "README.md", "README.md")
+        archive.write(ROOT / "assets/fonts/LICENSE.txt", "FONT-LICENSE.txt")
     with dest.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     dest.with_suffix(".zip.sha256").write_text(f"{digest}  {dest.name}\n", encoding="ascii")

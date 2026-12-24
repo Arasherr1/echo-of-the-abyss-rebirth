@@ -28,21 +28,43 @@ pub(crate) struct Score(usize);
 pub(crate) struct CueLife(f32);
 #[derive(Component)]
 pub(crate) struct Ears;
-// Desktop audition only. Accept the exact PCM layout and duration of the
-// source motif, so missing or incompatible masters retain the original cue.
+// Masters are generated offline from the original core motifs. Embedding
+// them makes the packaged native/WASM game independent of asset paths,
+// network fetches, Python, and run-time synthesis.
+const MASTER_GAIN: f32 = 0.65;
+fn master(sound: Sound) -> &'static [u8] {
+    use Sound::*;
+    match sound {
+        Living => include_bytes!("../assets/audio/Living.wav"),
+        Hollow => include_bytes!("../assets/audio/Hollow.wav"),
+        Tension => include_bytes!("../assets/audio/Tension.wav"),
+        Shift => include_bytes!("../assets/audio/Shift.wav"),
+        Seal => include_bytes!("../assets/audio/Seal.wav"),
+        Memory => include_bytes!("../assets/audio/Memory.wav"),
+        Shrine => include_bytes!("../assets/audio/Shrine.wav"),
+        Hit => include_bytes!("../assets/audio/Hit.wav"),
+        Echo => include_bytes!("../assets/audio/Echo.wav"),
+        Parry => include_bytes!("../assets/audio/Parry.wav"),
+        Warning => include_bytes!("../assets/audio/Warning.wav"),
+        Step => include_bytes!("../assets/audio/Step.wav"),
+        Gate => include_bytes!("../assets/audio/Gate.wav"),
+    }
+}
 fn clip(sound: Sound) -> Vec<u8> {
-    let original = narrative::wav(sound);
+    let packaged = master(sound);
+    // Retain contributor-only desktop audition. Invalid and missing
+    // replacements fall back to the checked-in master rather than silence.
     #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     if let Some(dir) = std::env::var_os("ECHO_AUDIO_DIR") {
         let path = std::path::PathBuf::from(dir).join(format!("{sound:?}.wav"));
         if let Ok(bytes) = std::fs::read(&path) {
-            if bytes.len() == original.len() && bytes[..44] == original[..44] {
+            if bytes.len() == packaged.len() && bytes[..44] == packaged[..44] {
                 return bytes;
             }
         }
-        warn!("Using synthesized audio for {}", path.display());
+        warn!("Using bundled audio instead of {}", path.display());
     }
-    original
+    packaged.to_vec()
 }
 pub(crate) fn setup(mut c: Commands, mut assets: ResMut<Assets<AudioSource>>) {
     let mut load = |s| {
@@ -90,7 +112,7 @@ fn cue(c: &mut Commands, clips: &Clips, index: usize, pos: Vec3, volume: f32) {
     c.spawn((
         AudioPlayer::new(clips.effects[index].clone()),
         PlaybackSettings::DESPAWN
-            .with_volume(Volume::Linear(volume))
+            .with_volume(Volume::Linear(volume * MASTER_GAIN))
             .with_spatial(true),
         Transform::from_translation(pos),
         CueLife(2.0),
@@ -145,7 +167,7 @@ pub(crate) fn update(
         .iter()
         .any(|f| f.alive() && f.realm == run.0.realm && matches!(f.phase, Phase::Tell(_)));
     let target = narrative::mix(run.0.realm, danger, quiet, i.music)
-        .map(|v| v * front.profile.music_level as f32 / 100.);
+        .map(|v| v * MASTER_GAIN * front.profile.music_level as f32 / 100.);
     if !last.started {
         for (n, h) in clips.music.iter().enumerate() {
             c.spawn((
@@ -248,4 +270,44 @@ pub(crate) fn update(
     last.parry = parry;
     last.finished = screen.get().is_outcome();
     last.pos = Some(p);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn embedded_wav_masters_match_core_layout_and_peak_budget() {
+        for sound in [
+            Sound::Living,
+            Sound::Hollow,
+            Sound::Tension,
+            Sound::Shift,
+            Sound::Seal,
+            Sound::Memory,
+            Sound::Shrine,
+            Sound::Hit,
+            Sound::Echo,
+            Sound::Parry,
+            Sound::Warning,
+            Sound::Step,
+            Sound::Gate,
+        ] {
+            let original = narrative::wav(sound);
+            let mastered = master(sound);
+            assert_eq!(mastered.len(), original.len(), "{sound:?} duration");
+            assert_eq!(&mastered[..44], &original[..44], "{sound:?} header");
+            let peak = mastered[44..]
+                .chunks_exact(2)
+                .map(|pair| i16::from_le_bytes([pair[0], pair[1]]).unsigned_abs())
+                .max()
+                .unwrap();
+            assert!((23000..=23200).contains(&peak), "{sound:?} peak {peak}");
+            assert_eq!(&mastered[44..46], &[0, 0], "{sound:?} starts at zero");
+            assert_eq!(
+                &mastered[mastered.len() - 2..],
+                &[0, 0],
+                "{sound:?} ends at zero"
+            );
+        }
+    }
 }
