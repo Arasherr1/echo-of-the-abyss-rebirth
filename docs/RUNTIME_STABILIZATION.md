@@ -1,0 +1,3 @@
+# Runtime stabilization
+
+Vertical Slice launch smoke 50195545964 failed before capturing screenshots. Downloaded evidence artifact 17183102014 contains game.log: xkbcommon-dl-0.4.2/src/x11.rs:59:28: Library libxkbcommon-x11.so could not be loaded. Install libxkbcommon-x11-0, libxkbcommon0 and libxcb-xkb1 in the Linux smoke job, check ldconfig and retain backtraces. This fixes the observed missing runtime dependency in CI, not proof of a successful launch. Keep the smoke gate mandatory and inspect any subsequent failure. Desktop release documentation should list required shared libraries. No GPU or mobile playtest yet.
