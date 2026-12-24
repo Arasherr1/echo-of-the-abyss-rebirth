@@ -12,16 +12,86 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: rustc --edition=2021 --test src/simulation.rs -o /tmp/genesis-simulation
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - run: rustc --edition=2021 --test crates/echo-core/src/lib.rs -o /tmp/genesis-simulation
       - run: /tmp/genesis-simulation
   check:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
-      - run: cargo check --all-targets
-      - run: cargo check --target wasm32-unknown-unknown
+      - run: git ls-files --error-unmatch Cargo.lock
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets
+      - run: cargo test --locked --workspace --all-targets
+      - run: cargo check --locked --all-targets
+      - run: cargo check --locked --target wasm32-unknown-unknown
+  package-linux:
+    needs: [simulation, check]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
+      - run: cargo build --locked --release
+      - run: mkdir -p dist && cp target/release/echo-rebirth README.md docs/VERTICAL_SLICE.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: echo-rebirth-vertical-slice-linux
+          path: dist/
+  launch-smoke:
+    needs: package-linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: echo-rebirth-vertical-slice-linux
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth xdotool imagemagick mesa-vulkan-drivers libasound2t64 libudev1 libxkbcommon-x11-0 libxkbcommon0 libxcb-xkb1
+      - name: Launch title and enter the prologue
+        shell: bash
+        run: |
+          chmod +x dist/echo-rebirth
+          mkdir -p evidence
+          export XDG_DATA_HOME="$RUNNER_TEMP/echo-smoke-profile"
+          export WGPU_BACKEND=vulkan
+          export RUST_BACKTRACE=1
+          export RUST_LOG=info
+          ldconfig -p | grep 'libxkbcommon-x11.so'
+          export ECHO_LOW_GRAPHICS=1
+          trap 'cat evidence/game.log 2>/dev/null || true' EXIT
+          xvfb-run -a -s "-screen 0 1280x800x24" bash -euc '
+            ./dist/echo-rebirth >evidence/game.log 2>&1 &
+            pid=$!
+            trap "kill $pid 2>/dev/null || true" EXIT
+            window=""
+            for _ in $(seq 1 40); do
+              kill -0 "$pid"
+              window=$(xdotool search --name "Echo of the Abyss: Rebirth" 2>/dev/null | head -1 || true)
+              [ -n "$window" ] && break
+              sleep 1
+            done
+            test -n "$window"
+            sleep 5
+            kill -0 "$pid"
+            import -window "$window" evidence/title.png
+            xdotool windowfocus "$window" key 1
+            sleep 2
+            kill -0 "$pid"
+            import -window "$window" evidence/prologue.png
+            xdotool key Escape
+            sleep 3
+            kill -0 "$pid"
+            import -window "$window" evidence/arena.png
+            ! grep -q "panicked at" evidence/game.log
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: echo-rebirth-launch-evidence
+          path: evidence/
