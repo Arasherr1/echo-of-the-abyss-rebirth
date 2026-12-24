@@ -1,3 +1,5 @@
+use crate::config::{MAX_ENERGY, MAX_HEALTH};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Realm {
     Living,
@@ -17,8 +19,8 @@ impl Default for Journey {
     fn default() -> Self {
         Self {
             realm: Realm::Living,
-            energy: 100.0,
-            health: 100.0,
+            energy: MAX_ENERGY,
+            health: MAX_HEALTH,
             seals: [false; 2],
             cooldown: 0.0,
         }
@@ -33,7 +35,7 @@ impl Journey {
             Realm::Living => 15.0,
             Realm::Hollow => 10.0,
         };
-        self.energy = (self.energy + rate * dt).min(100.0);
+        self.energy = (self.energy + rate * dt).min(MAX_ENERGY);
     }
 
     pub fn shift(&mut self, destination_clear: bool) -> bool {

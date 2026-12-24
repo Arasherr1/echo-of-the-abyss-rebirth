@@ -13,7 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.100.1
-      - run: rustc --edition=2021 --test src/lib.rs -o /tmp/genesis-simulation
+      - run: rustc --edition=2021 --test crates/echo-core/src/lib.rs -o /tmp/genesis-simulation
       - run: /tmp/genesis-simulation
   check:
     runs-on: ubuntu-latest
@@ -26,8 +26,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libx11-dev libxi-dev libxcursor-dev libxrandr-dev
       - run: git ls-files --error-unmatch Cargo.lock
       - run: cargo fmt --all -- --check
-      - run: cargo clippy --locked --all-targets
-      - run: cargo test --locked --lib
+      - run: cargo clippy --locked --workspace --all-targets
+      - run: cargo test --locked --workspace --all-targets
       - run: cargo check --locked --all-targets
       - run: cargo check --locked --target wasm32-unknown-unknown
   package-linux:

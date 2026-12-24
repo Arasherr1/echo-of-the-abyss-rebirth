@@ -2,7 +2,7 @@
 use crate::{
     encounter::{Encounter, Enemy},
     expedition::WorldState,
-    hud::HudStatus,
+    game_state::GameState,
     immersion::Immersion,
     Run, Wanderer,
 };
@@ -88,7 +88,7 @@ pub(crate) fn update(
     run: Res<Run>,
     world: Res<WorldState>,
     arena: Res<Encounter>,
-    status: Res<HudStatus>,
+    screen: Res<State<GameState>>,
     clips: Res<Clips>,
     hero: Query<&Transform, With<Wanderer>>,
     enemies: Query<(&Enemy, &Transform)>,
@@ -117,13 +117,13 @@ pub(crate) fn update(
             c.entity(e).despawn();
         }
     }
-    if !i.story.started {
+    if !last.started && !screen.get().has_expedition() {
         return;
     }
     let region = world.route.current;
     let memory = world.route.secrets[region];
     let shrine = world.route.shrines[region];
-    let quiet = front.menu || !i.story.playing() || world.map_open || status.finished;
+    let quiet = *screen.get() != GameState::Playing;
     let danger = arena
         .foes
         .iter()
@@ -160,7 +160,7 @@ pub(crate) fn update(
             .iter()
             .zip(last.seals)
             .any(|(now, old)| !*now && old);
-    if last.started && i.sfx && !front.menu && i.story.playing() && !world.map_open {
+    if last.started && i.sfx && (!quiet || screen.get().is_outcome()) {
         let gain = front.profile.effects_level as f32 / 100.;
         if !reset && last.realm != Some(run.0.realm) {
             cue(&mut c, &clips, 0, p, 0.46 * gain);
@@ -190,7 +190,7 @@ pub(crate) fn update(
         if !quiet && parry && !last.parry {
             cue(&mut c, &clips, 6, p, 0.3 * gain);
         }
-        if last.region != region || status.finished && !last.finished && run.0.health > 0. {
+        if last.region != region || *screen.get() == GameState::Victory && !last.finished {
             cue(&mut c, &clips, 9, p, 0.45 * gain);
         }
         if !quiet {
@@ -230,6 +230,6 @@ pub(crate) fn update(
     last.effect = effect;
     last.dash = dash;
     last.parry = parry;
-    last.finished = status.finished;
+    last.finished = screen.get().is_outcome();
     last.pos = Some(p);
 }
