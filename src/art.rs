@@ -5,6 +5,7 @@ use crate::{Gate, RealmWall, Seal, Wanderer};
 use bevy::prelude::*;
 use echo_rebirth::config::MAX_FRAME_DT;
 use echo_rebirth::simulation::Realm;
+use echo_rebirth::world::{realm_index, REGIONS};
 
 #[derive(Component)]
 pub struct RealmDecor(pub Realm);
@@ -167,17 +168,20 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         Vec3::new(2.4, 2.9, 0.35),
     );
     c.entity(door).insert(Gate);
-    // Realm blockers retain exact dimensions used by simulation.
-    for (realm, x, light) in [(Realm::Living, -3.0, &teal), (Realm::Hollow, 3.0, &violet)] {
+    // Region data owns gameplay geometry; visuals are only a projection of it.
+    let region = &REGIONS[0];
+    for (realm, light) in [(Realm::Living, &teal), (Realm::Hollow, &violet)] {
+        let wall_data = region.walls[realm_index(realm)];
         let wall = piece(
             c,
             &cube,
             &stone,
-            Vec3::new(x, 0.8, 0.0),
-            Vec3::new(0.5, 1.6, 4.0),
+            Vec3::new(wall_data.x, 0.8, wall_data.z),
+            Vec3::new(wall_data.width, 1.6, wall_data.depth),
         );
         c.entity(wall).insert(RealmWall(realm));
-        for z in [-1.6, -0.8, 0.0, 0.8, 1.6] {
+        for fraction in [-1., -0.5, 0., 0.5, 1.] {
+            let (x, z) = wall_data.trim_position(fraction);
             let e = piece(
                 c,
                 &cube,
@@ -186,9 +190,10 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
                 Vec3::new(0.46, 0.08, 0.45),
             );
             c.entity(e)
-                .insert((RealmDecor(realm), WallTrim(realm, z / 1.6)));
+                .insert((RealmDecor(realm), WallTrim(realm, fraction)));
         }
-        let seal_pos = Vec3::new(x * 2.0, 0.48, -3.0);
+        let (x, z) = region.seals[realm_index(realm)];
+        let seal_pos = Vec3::new(x, 0.48, z);
         let base = piece(
             c,
             &cube,
@@ -261,7 +266,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         c,
         &cube,
         &teal,
-        Vec3::new(0., 0.22, 5.4),
+        Vec3::new(region.shrine.0, 0.22, region.shrine.1),
         Vec3::new(0.85, 0.35, 0.85),
     );
     c.entity(shrine).insert(Shrine);
@@ -269,7 +274,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
         c,
         &ball,
         &violet,
-        Vec3::new(-3., 0.3, 0.),
+        Vec3::new(region.secret.0, 0.3, region.secret.1),
         Vec3::splat(0.25),
     );
     c.entity(secret).insert((Secret, Visibility::Hidden));
@@ -403,9 +408,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, m: &mut Assets<Standar
 pub(crate) fn animate(
     time: Res<Time>,
     i: Res<Immersion>,
-    front: Res<crate::front::Front>,
-    world: Res<crate::expedition::WorldState>,
-    status: Res<crate::hud::HudStatus>,
+    screen: Res<State<crate::game_state::GameState>>,
     mut clock: Local<f32>,
     mut q: Query<(&Orbit, &mut Transform)>,
 ) {
@@ -416,7 +419,7 @@ pub(crate) fn animate(
         }
         return;
     }
-    if front.menu || !i.story.playing() || world.map_open || status.finished {
+    if *screen.get() != crate::game_state::GameState::Playing {
         return;
     }
     *clock += time.delta_secs().min(MAX_FRAME_DT);
